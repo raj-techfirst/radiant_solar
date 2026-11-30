@@ -174,7 +174,7 @@ class WarehouseStockController extends Controller
                         ->where('boms_id', $request->bom_id)->get();
                 }
 
-                if ($request->project_ids != '') {
+                if (!empty($request->project_ids)) {
 
 
                     $salesOrder = SalesMaster::select(

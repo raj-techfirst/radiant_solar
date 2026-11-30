@@ -137,7 +137,7 @@ Sources:
 
 - `routes/web.php:139`
 - `resources/views/admin/sale/consumer-preview-page.blade.php:175-252`
-- `app/Http/Controllers/SalesMasterController.php:2242-2354`
+- `app/Http/Controllers/SalesMasterController.php:2246-2358`
 - `app/Imports/SalesMasterUpdateImport.php`
 
 The controller first rejects a missing preview file with `Preview file not found. Please upload the Excel file again.`. It then returns an already-done response if the update has already completed, skips with `No default fields to update.` when no preview rows are selected for update, and only then requires all default headers; if any are missing, it skips with `Default columns not found in Excel. Default fields skipped.`
@@ -151,7 +151,7 @@ Required default headers are the consumer-number column plus all default fields 
 | `Consumer Number`, `Consumer No`, `ConsumerNumber`, `ConsumerNo`, `C No` | lookup `sales_masters.consumer_number` | Required. Apostrophes stripped. Bulk update uses row→`sales_master_id` binding when available; otherwise exact `TRIM(consumer_number)` match. No direct write. |
 | `Application Number` | `sales_masters.ragistration_number`, `sales_masters.pending_approvel` | Trimmed text. If nonblank, `pending_approvel = '1'`. |
 | `Consumer Address`, `Address` | `sales_masters.address` | Nonblank trimmed text. |
-| `District Name` | `sales_masters.district_id` | Name lookup in `districts`; case/trim-insensitive; `devbhoomi dwarka` maps to `Devbhumi Dwarka`; not-found leaves unchanged. |
+| `District Name` | `sales_masters.district_id` | Name lookup only in non-deleted `districts`; case/trim-insensitive; `devbhoomi dwarka` maps to `Devbhumi Dwarka`; soft-deleted or not-found districts leave the existing value unchanged. |
 | `Sanction Load Kwp`, `Sanction Load Kw`, `Sanction Load` | `sales_masters.contracted_load` | Digits, `.`, and `-` kept; formatted to 2 decimals. |
 | `Proposed Pv Capacity Kwp`, `Proposed Pv Capacity Kw`, `Proposed Pv Capacity`, `Registation Kw` | `sales_masters.register_kw` | Digits, `.`, and `-` kept; formatted to 2 decimals. |
 | `Application Submitted Date`, `Application Submitted At` | `sales_masters.ragistration_date` | Parsed to `Y-m-d`; blank, invalid, or time-only values leave the existing value unchanged. |
@@ -201,7 +201,7 @@ Route: `POST /sales-master/update-records`
 Sources:
 
 - `routes/web.php:142`
-- `app/Http/Controllers/SalesMasterController.php:2382-2520`
+- `app/Http/Controllers/SalesMasterController.php:2386-2524`
 - `resources/views/admin/sale/update-record-modal.blade.php:8-39`
 
 Within this manual call, only fields selected in the modal are written, and the default bulk-update block is skipped; no dates, flags, or loan fields from section 4 are processed by this call. The preview page separately triggers the automatic default update from section 4 on load, so that update may already have run before the manual recommended update.
@@ -226,7 +226,7 @@ Routes:
 Sources:
 
 - `routes/web.php:140-141`
-- `app/Http/Controllers/SalesMasterController.php:1471-1528`, `:2070-2240`
+- `app/Http/Controllers/SalesMasterController.php:1471-1528`, `:2074-2244`
 - `app/Services/UnmatchedRecordCreatorService.php`
 
 Excel values prefill the form. No DB write happens at upload time for this flow; rows are inserted when the user submits the create form. The controller forces `target = both`, so both a quotation and a sales order are created.
@@ -294,18 +294,18 @@ Insert source: `app/Services/UnmatchedRecordCreatorService.php:18-146`, `:148-27
 
 Route: `POST /sales-master/consumer-preview/ignore`
 
-Source: `app/Http/Controllers/SalesMasterController.php:1962-2068`
+Source: `app/Http/Controllers/SalesMasterController.php:1962-2072`
 
 Writes table `consumer_ignore`:
 
 | Source | Target column |
 |---|---|
 | Digits-only normalized Excel/preview consumer number | `consumer_ignore.consumer_number` |
-| Submitted name → preview name → existing stored ignore name | `consumer_ignore.consumer_name` |
+| Submitted name → preview name → existing stored ignore name; blank names are omitted, never written as `null` | `consumer_ignore.consumer_name` |
 | Current time/date | `consumer_ignore.ignore_date`, `consumer_ignore.timestep`, `updated_at` |
 | Insert only | `consumer_ignore.created_at` |
 
-A blank submitted name falls back to the preview name; an existing stored ignore name is preserved only when both are blank.
+A blank submitted name falls back to the preview name, then to the existing stored ignore name. If all are blank, `consumer_name` is not assigned at all, so neither existing nor newly created records receive a submitted null/blank name.
 
 Ignored unmatched consumer numbers are hidden from the unmatched preview; ignored numbers that match a sales master are still shown in the matched preview. Ignore records are deleted when a matching unmatched record is successfully created.
 
@@ -316,7 +316,7 @@ Route: `POST /sales-order-import`
 Sources:
 
 - `routes/web.php:266`
-- `app/Http/Controllers/SalesMasterController.php:2522-2536`
+- `app/Http/Controllers/SalesMasterController.php:2526-2540`
 - `app/Imports/Salesorder.php`
 
 This flow does not create sales orders. It imports payments.

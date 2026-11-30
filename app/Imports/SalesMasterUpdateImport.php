@@ -480,7 +480,7 @@ class SalesMasterUpdateImport implements ToCollection, WithHeadingRow, WithChunk
         if ($this->districtsByName === null) {
             $this->districtsByName = [];
 
-            foreach (District::withTrashed()->select('id', 'name')->orderBy('id')->get() as $district) {
+            foreach (District::query()->select('id', 'name')->orderBy('id')->get() as $district) {
                 $key = $this->normalizedName($district->name);
 
                 if ($key !== '' && ! isset($this->districtsByName[$key])) {

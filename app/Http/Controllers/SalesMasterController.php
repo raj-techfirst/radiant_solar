@@ -262,7 +262,7 @@ class SalesMasterController extends Controller
 
                     // <a class="dropdown-item status application-view" href="javascript:void(0);" data-id="' . $row->id . '" data-value="document_verified">Document Verified</a>
 
-                    if ($user->roles[0]->name != 'Manager' && $user->roles[0]->name != 'Sales') {
+                    if ($user->roles[0]->name == 'Owner') {
                         $html .= '<a class="dropdown-item status application-view dispatch-pending-list" href="javascript:void(0);"
                         data-nos="'.((isset($row->salesquatation)) ? $row->salesquatation->penal_nos : '').'"
                         data-registerkw="'.((isset($row->panel) && $row->register_kw != null) ? $row->register_kw : '').'"
@@ -2003,7 +2003,9 @@ class SalesMasterController extends Controller
             ], 422);
         }
 
-            $records = $numbers->map(function ($number, $index) use ($now, $names, $namesByNumber, $existingNames) {
+            $records = [];
+
+            foreach ($numbers as $index => $number) {
                 $name = trim((string) ($names->get($index) ?? ''));
 
                 if ($name === '') {
@@ -2014,21 +2016,23 @@ class SalesMasterController extends Controller
                     $name = (string) $existingNames[$number];
                 }
 
-                return [
-                'consumer_number' => $number,
-                'consumer_name' => $name !== '' ? $name : null,
-                'ignore_date' => $now->format('Y-m-d'),
-                'timestep' => $now->format('Y-m-d H:i:s'),
-                'created_at' => $now->format('Y-m-d H:i:s'),
-                'updated_at' => $now->format('Y-m-d H:i:s'),
-            ];
-        })->all();
+                $record = ConsumerIgnore::firstOrNew(['consumer_number' => $number]);
 
-        ConsumerIgnore::query()->upsert(
-            $records,
-            ['consumer_number'],
-            ['consumer_name', 'ignore_date', 'timestep', 'updated_at']
-        );
+                if ($name !== '') {
+                    $record->consumer_name = $name;
+                }
+
+                $record->ignore_date = $now->format('Y-m-d');
+                $record->timestep = $now->format('Y-m-d H:i:s');
+                $record->updated_at = $now->format('Y-m-d H:i:s');
+                $record->save();
+
+                $records[] = [
+                    'consumer_number' => $record->consumer_number,
+                    'consumer_name' => (string) ($record->consumer_name ?? ''),
+                    'ignore_date' => $record->ignore_date,
+                ];
+            }
 
         if (is_array($preview) && array_key_exists('unmatched', $preview)) {
             $preview['unmatched'] = array_values(array_filter($preview['unmatched'], function ($row) use ($numbers) {

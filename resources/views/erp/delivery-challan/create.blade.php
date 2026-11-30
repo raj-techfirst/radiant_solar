@@ -80,7 +80,7 @@
                         </div>
 
                         <div class="col-12 col-md-6 col-lg-4 mb-1 custom-input-group installer-wise d-none">
-                            <label class="form-label" for="project_ids">Projects</label>
+                            <label class="form-label" for="project_ids">Projects <span class="text-muted">(Optional)</span></label>
                             <select class="form-select select2" name="project_ids[]" id="project_ids" multiple>
                                 <option disabled>{{ __('message.-- Select --') }}</option>
                                 @foreach($project as $value)

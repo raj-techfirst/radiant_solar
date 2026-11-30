@@ -403,7 +403,7 @@ class DeliveryChallanApiController extends Controller
                     $data['itemGroup'] = [];
                     $data['Item'] = [];
                     $bomData = [];
-                    if (count($request->project_ids) > 0) {
+                    if (is_array($request->project_ids) && count($request->project_ids) > 0) {
                         $salesOrder = SalesMaster::select(
                             'bom_id',
                             DB::raw('COUNT(bom_id) AS total_boms')
@@ -533,7 +533,6 @@ class DeliveryChallanApiController extends Controller
             'issue_type' => 'required|in:project,installer,warehouse,trading',
             'warehouse_id' => 'required',
             'installer_id' => 'required_if:issue_type,installer',
-            'project_ids' => 'required_if:issue_type,installer',
             'project_id' => 'required_if:issue_type,project',
             'warehouse_id_from' => 'required_if:issue_type,warehouse',
             'quotations_id' => 'required_if:issue_type,trading',
@@ -543,7 +542,6 @@ class DeliveryChallanApiController extends Controller
             'issue_type.in' => 'Select Issue Type',
             'warehouse_id.required' => 'Select Warehouse',
             'installer_id.required_if' => 'Select Installer',
-            'project_ids.required_if' => 'Select at least one Project',
             'project_id.required_if' => 'Select Project',
             'warehouse_id_from.required_if' => 'Select Destination Warehouse',
             'quotations_id.required_if' => 'Select Quotation',

@@ -94,7 +94,7 @@
                         </div>
 
                         <div class="col-12 col-md-6 col-lg-4 mb-1 custom-input-group installer-wise d-none">
-                            <label class="form-label" for="project_ids">Projects</label>
+                            <label class="form-label" for="project_ids">Projects <span class="text-muted">(Optional)</span></label>
                             @foreach($project as $value)
                             {{ (isset($data) && (in_array($value->id,explode(',',$data->sales_master_id))) ? $value->consumer_name.' | '.$value->consumer_number : '')}}
                             @endforeach
