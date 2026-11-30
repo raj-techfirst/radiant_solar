@@ -67,6 +67,8 @@ class SalesMasterConsumerPreview implements ToCollection
         'circle_name' => ['circle_name', 'circlename', 'circle'],
         'division_name' => ['division_name', 'divisionname', 'division'],
         'sub_division_name' => ['sub_division_name', 'subdivision_name', 'sub_division', 'subdivision'],
+        'file_type' => ['loan_taken_yes_no', 'loan_taken'],
+        'register_kw' => ['proposed_pv_capacity_kwp', 'proposed_pv_capacity_kw', 'proposed_pv_capacity', 'registation_kw'],
     ];
 
     private $rows = [];

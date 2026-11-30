@@ -27,6 +27,8 @@ class SalesMasterUpdateImport implements ToCollection, WithHeadingRow, WithChunk
         'circle_name' => 'Circle',
         'division_name' => 'Division',
         'sub_division_name' => 'Sub Division',
+        'file_type' => 'File Type (C/L)',
+        'register_kw' => 'Proposed PV Capacity (kWp)',
     ];
 
     private const DISTRICT_ALIASES = [
@@ -57,6 +59,10 @@ class SalesMasterUpdateImport implements ToCollection, WithHeadingRow, WithChunk
         'sub_division_name' => [
             'label' => 'Sub Division Name',
             'aliases' => ['sub_division_name', 'subdivision_name', 'sub_division', 'subdivision'],
+        ],
+        'file_type' => [
+            'label' => 'Loan Taken (Yes/No)',
+            'aliases' => ['loan_taken_yes_no', 'loan_taken'],
         ],
         'application_submitted_date' => [
             'label' => 'Application Submitted Date',
@@ -225,6 +231,32 @@ class SalesMasterUpdateImport implements ToCollection, WithHeadingRow, WithChunk
         return trim($value, '_');
     }
 
+    public static function fileTypeFromLoanTaken($value): ?string
+    {
+        $value = preg_replace('/\s+/', ' ', mb_strtolower(trim((string) $value)));
+
+        return match ($value) {
+            'yes', 'y', 'l' => 'L',
+            'no', 'n', 'c' => 'C',
+            default => null,
+        };
+    }
+
+    public static function normalizeNumber($value): ?string
+    {
+        if (is_null($value) || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+
+        $clean = preg_replace('/[^0-9.\-]/', '', (string) $value);
+
+        if ($clean === '' || $clean === '-' || $clean === '.') {
+            return null;
+        }
+
+        return number_format((float) $clean, 2, '.', '');
+    }
+
     public function updatedCount(): int
     {
         return $this->updatedCount;
@@ -325,7 +357,6 @@ class SalesMasterUpdateImport implements ToCollection, WithHeadingRow, WithChunk
 
             $numberFields = [
                 'sanction_load' => 'contracted_load',
-                'register_kw' => 'register_kw',
             ];
 
             foreach ($numberFields as $field => $column) {
@@ -426,6 +457,26 @@ class SalesMasterUpdateImport implements ToCollection, WithHeadingRow, WithChunk
             }
 
             $value = trim((string) $value);
+
+            if ($field === 'register_kw') {
+                $number = self::normalizeNumber($value);
+
+                if ($number !== null) {
+                    $salesUpdates['register_kw'] = $number;
+                }
+
+                continue;
+            }
+
+            if ($field === 'file_type') {
+                $fileType = self::fileTypeFromLoanTaken($value);
+
+                if ($fileType !== null) {
+                    $salesUpdates['file_type'] = $fileType;
+                }
+
+                continue;
+            }
 
             if (isset($textColumns[$field])) {
                 $salesUpdates[$textColumns[$field]] = $value;
@@ -643,17 +694,7 @@ class SalesMasterUpdateImport implements ToCollection, WithHeadingRow, WithChunk
 
     private function parseNumber($value): ?string
     {
-        if (! $this->hasValue($value)) {
-            return null;
-        }
-
-        $clean = preg_replace('/[^0-9.\-]/', '', (string) $value);
-
-        if ($clean === '' || $clean === '-' || $clean === '.') {
-            return null;
-        }
-
-        return number_format((float) $clean, 2, '.', '');
+        return self::normalizeNumber($value);
     }
 
     private function parseDate($value, int $rowNumber, string $label): array

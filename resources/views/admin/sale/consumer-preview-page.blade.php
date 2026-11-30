@@ -133,12 +133,13 @@
                         'unmatched' => $preview['unmatched'],
                         'missingInExcel' => $missingInExcel,
                         'ignored' => $ignored,
+                        'recommendedFields' => $recommendedFields,
                     ])
                 </div>
             </div>
         </div>
 
-        @include('admin.sale.update-record-modal')
+        @include('admin.sale.update-record-modal', ['recommendedFields' => $recommendedFields])
     @else
         <div class="row mt-1">
             <div class="col-12">

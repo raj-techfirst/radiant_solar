@@ -1465,6 +1465,7 @@ class SalesMasterController extends Controller
             'preview' => session('sales_master_consumer_preview'),
             'missingInExcel' => session('sales_master_consumer_preview.missing_in_excel', []),
             'ignored' => $ignored,
+            'recommendedFields' => SalesMasterUpdateImport::RECOMMENDED_FIELDS,
         ]);
     }
 
@@ -1792,6 +1793,8 @@ class SalesMasterController extends Controller
                     'discom',
                     'circle',
                     'division',
+                    'file_type',
+                    'register_kw',
                     'application_pending',
                     'pending_approvel',
                     'feasibility_approved',
@@ -1873,12 +1876,25 @@ class SalesMasterController extends Controller
                 if ($key !== '' && $salesByNumber->has($key)) {
                     $salesMaster = $salesByNumber->get($key);
                     $excelRecommended = $row['recommended'] ?? [];
+
+                    if (array_key_exists('file_type', $excelRecommended)) {
+                        $fileType = SalesMasterUpdateImport::fileTypeFromLoanTaken($excelRecommended['file_type']);
+                        $excelRecommended['file_type'] = $fileType ?? '';
+                    }
+
+                    if (array_key_exists('register_kw', $excelRecommended)) {
+                        $registerKw = SalesMasterUpdateImport::normalizeNumber($excelRecommended['register_kw']);
+                        $excelRecommended['register_kw'] = $registerKw ?? '';
+                    }
+
                     $dbRecommended = [
                         'consumer_name' => $salesMaster->consumer_name,
                         'discom_name' => $salesMaster->discom,
                         'circle_name' => $salesMaster->circle,
                         'division_name' => $salesMaster->division,
                         'sub_division_name' => $subDivisionNames->get($salesMaster->sub_division_id),
+                        'file_type' => $salesMaster->file_type,
+                        'register_kw' => SalesMasterUpdateImport::normalizeNumber($salesMaster->register_kw) ?? '',
                     ];
 
                     $preview['sales_master_id'] = $salesMaster->id;
@@ -2365,6 +2381,28 @@ class SalesMasterController extends Controller
             $excelValue = $this->normalizeRecommendedValue($excel[$field] ?? null);
 
             if ($excelValue === '') {
+                continue;
+            }
+
+            if ($field === 'register_kw') {
+                $excelNumber = SalesMasterUpdateImport::normalizeNumber($excelValue);
+                $dbNumber = SalesMasterUpdateImport::normalizeNumber($db[$field] ?? null);
+
+                if ($excelNumber !== null && $excelNumber !== $dbNumber) {
+                    $changed[] = $field;
+                }
+
+                continue;
+            }
+
+            if ($field === 'file_type') {
+                $excelFileType = SalesMasterUpdateImport::fileTypeFromLoanTaken($excelValue);
+                $dbFileType = SalesMasterUpdateImport::fileTypeFromLoanTaken($db[$field] ?? null);
+
+                if ($excelFileType !== null && $excelFileType !== $dbFileType) {
+                    $changed[] = $field;
+                }
+
                 continue;
             }
 

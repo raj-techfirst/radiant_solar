@@ -28,8 +28,8 @@ Examples:
 
 Source:
 
-- `app/Imports/SalesMasterConsumerPreview.php:13`, `:41`, `:88-120`, `:210-217`
-- `app/Imports/SalesMasterUpdateImport.php:219-226`
+- `app/Imports/SalesMasterConsumerPreview.php:13`, `:41`, `:90-122`, `:212-219`
+- `app/Imports/SalesMasterUpdateImport.php:225-232`
 
 ## 2. Main upload flow
 
@@ -38,7 +38,7 @@ Route: `POST /sales-master/consumer-preview`
 Source:
 
 - `routes/web.php:136-137`
-- `app/Http/Controllers/SalesMasterController.php:1755-1950`
+- `app/Http/Controllers/SalesMasterController.php:1756-1966`
 
 The upload does three things:
 
@@ -61,14 +61,14 @@ Important: the preview itself is not purely read-only because portal data is syn
 
 Sources:
 
-- `app/Imports/SalesMasterConsumerPreview.php:112-116`, `:131`, `:149-161`, `:175-178`
-- `app/Http/Controllers/SalesMasterController.php:1785-1904`
+- `app/Imports/SalesMasterConsumerPreview.php:16`, `:94-108`, `:125-129`, `:143-148`, `:150-174`, `:188-191`
+- `app/Http/Controllers/SalesMasterController.php:1786-1920`
 
 ## 3. Writes during upload: `portal_data`
 
 Service: `app/Services/PortalDataSyncService.php`
 
-Called at `app/Http/Controllers/SalesMasterController.php:1917-1918`.
+Called at `app/Http/Controllers/SalesMasterController.php:1933-1934`.
 
 ### `portal_data` column mapping
 
@@ -136,8 +136,8 @@ After the preview loads, the page calls `POST /sales-master/consumer-preview/app
 Sources:
 
 - `routes/web.php:139`
-- `resources/views/admin/sale/consumer-preview-page.blade.php:175-252`
-- `app/Http/Controllers/SalesMasterController.php:2246-2358`
+- `resources/views/admin/sale/consumer-preview-page.blade.php:176-253`
+- `app/Http/Controllers/SalesMasterController.php:2262-2374`
 - `app/Imports/SalesMasterUpdateImport.php`
 
 The controller first rejects a missing preview file with `Preview file not found. Please upload the Excel file again.`. It then returns an already-done response if the update has already completed, skips with `No default fields to update.` when no preview rows are selected for update, and only then requires all default headers; if any are missing, it skips with `Default columns not found in Excel. Default fields skipped.`
@@ -153,7 +153,6 @@ Required default headers are the consumer-number column plus all default fields 
 | `Consumer Address`, `Address` | `sales_masters.address` | Nonblank trimmed text. |
 | `District Name` | `sales_masters.district_id` | Name lookup only in non-deleted `districts`; case/trim-insensitive; `devbhoomi dwarka` maps to `Devbhumi Dwarka`; soft-deleted or not-found districts leave the existing value unchanged. |
 | `Sanction Load Kwp`, `Sanction Load Kw`, `Sanction Load` | `sales_masters.contracted_load` | Digits, `.`, and `-` kept; formatted to 2 decimals. |
-| `Proposed Pv Capacity Kwp`, `Proposed Pv Capacity Kw`, `Proposed Pv Capacity`, `Registation Kw` | `sales_masters.register_kw` | Digits, `.`, and `-` kept; formatted to 2 decimals. |
 | `Application Submitted Date`, `Application Submitted At` | `sales_masters.ragistration_date` | Parsed to `Y-m-d`; blank, invalid, or time-only values leave the existing value unchanged. |
 | `Feasibility Approved Date`, `Feasibility Date` | `sales_masters.feasibility_date`, `sales_masters.feasibility_approved` | Non-null parsed date sets `feasibility_approved = '1'`. |
 | `Inspection Date`, `Meter Application Date` | `sales_masters.meter_application_date`, `sales_masters.meter_application_done` | Non-null parsed date sets `meter_application_done = '1'`. |
@@ -166,9 +165,9 @@ Required default headers are the consumer-number column plus all default fields 
 
 Sources:
 
-- Aliases: `app/Imports/SalesMasterUpdateImport.php:36-117`
-- Mapping: `app/Imports/SalesMasterUpdateImport.php:285-378`
-- Loan insert/update: `app/Imports/SalesMasterUpdateImport.php:514-613`
+- Aliases: `app/Imports/SalesMasterUpdateImport.php:38-123`
+- Mapping: `app/Imports/SalesMasterUpdateImport.php:317-409`
+- Loan insert/update: `app/Imports/SalesMasterUpdateImport.php:565-664`
 
 ### Date parsing rules
 
@@ -184,7 +183,7 @@ Sources:
 | Other text | `Carbon::parse()`. |
 | Invalid date | Ignored; existing value left unchanged, reported in the import error list, and warning logged. |
 
-Source: `app/Imports/SalesMasterUpdateImport.php:659-705`
+Source: `app/Imports/SalesMasterUpdateImport.php:700-746`
 
 ### Number parsing rules
 
@@ -192,7 +191,7 @@ Source: `app/Imports/SalesMasterUpdateImport.php:659-705`
 - Values like `-`, `.`, or empty become `null`.
 - Otherwise formatted with exactly 2 decimals.
 
-Source: `app/Imports/SalesMasterUpdateImport.php:644-657`
+Source: `app/Imports/SalesMasterUpdateImport.php:245-258`, `parseNumber` wrapper: `:695-698`
 
 ## 5. Manual recommended-field update
 
@@ -201,10 +200,12 @@ Route: `POST /sales-master/update-records`
 Sources:
 
 - `routes/web.php:142`
-- `app/Http/Controllers/SalesMasterController.php:2386-2524`
-- `resources/views/admin/sale/update-record-modal.blade.php:8-39`
+- `app/Http/Controllers/SalesMasterController.php:2424-2562`
+- `resources/views/admin/sale/update-record-modal.blade.php:11-36`
 
-Within this manual call, only fields selected in the modal are written, and the default bulk-update block is skipped; no dates, flags, or loan fields from section 4 are processed by this call. The preview page separately triggers the automatic default update from section 4 on load, so that update may already have run before the manual recommended update.
+Within this manual call, only fields selected in the modal are written, and the default bulk-update block is skipped; no dates, flags, or other loan fields from section 4 are processed by this call. The preview page separately triggers the automatic default update from section 4 on load, so that update may already have run before the manual recommended update.
+
+Preview Result orders the recommended columns as Consumer Name, File Type (C/L), Proposed PV Capacity (kWp), then DISCOM, Circle, Division, and Sub Division. The modal keeps the selected-field table order shown in this section.
 
 | Selected field | Accepted Excel aliases | Target table.column | Transformation |
 |---|---|---|---|
@@ -213,8 +214,10 @@ Within this manual call, only fields selected in the modal are written, and the 
 | Circle | `Circle Name`, `CircleName`, `Circle` | `sales_masters.circle` | Nonblank trimmed text. |
 | Division | `Division Name`, `DivisionName`, `Division` | `sales_masters.division` | Nonblank trimmed text. |
 | Sub Division | `Sub Division Name`, `Subdivision Name`, `Sub Division`, `Subdivision` | `sales_masters.sub_division_id` | Case/trim-insensitive lookup in `sub_divisions.name`; not-found leaves unchanged. |
+| File Type (C/L) | `Loan Taken (Yes/No)`, `Loan Taken` | `sales_masters.file_type` | Case-insensitive `Yes`/`Y`/`L` → `L`, `No`/`N`/`C` → `C`; blank or unknown values leave the existing value unchanged. DB/write values stay `C`/`L`, while Preview Result displays `C` as `Cash` and `L` as `Loan`. |
+| Proposed PV Capacity (kWp) | `Proposed PV Capacity (kWp)`, `Proposed Pv Capacity Kwp`, `Proposed Pv Capacity Kw`, `Proposed Pv Capacity`, `Registation Kw` | `sales_masters.register_kw` | Digits, `.`, and `-` kept; formatted to 2 decimals. Blank or invalid values leave the existing value unchanged. Preview Result displays the normalized value. |
 
-Source: `app/Imports/SalesMasterUpdateImport.php:24-30`, `:412-450`
+Sources: `app/Imports/SalesMasterUpdateImport.php:24-32`, `:234-258`, `:443-501`, `app/Imports/SalesMasterConsumerPreview.php:70-71`, `app/Http/Controllers/SalesMasterController.php:1468`, `:1797`, `:1879-1897`, `:2376-2417`, `resources/views/admin/sale/consumer-preview.blade.php:8-16`, `:20-32`, `:263-265`, `:294-309`, `resources/views/admin/sale/update-record-modal.blade.php:1-3`, `:18-24`
 
 ## 6. Create from unmatched
 
@@ -226,7 +229,7 @@ Routes:
 Sources:
 
 - `routes/web.php:140-141`
-- `app/Http/Controllers/SalesMasterController.php:1471-1528`, `:2074-2244`
+- `app/Http/Controllers/SalesMasterController.php:1472-1529`, `:2090-2260`
 - `app/Services/UnmatchedRecordCreatorService.php`
 
 Excel values prefill the form. No DB write happens at upload time for this flow; rows are inserted when the user submits the create form. The controller forces `target = both`, so both a quotation and a sales order are created.
@@ -261,7 +264,7 @@ Excel values prefill the form. No DB write happens at upload time for this flow;
 | `Last Comment` | `remark` | `sales_masters.remark` |
 | `Loan Taken Yes No`, `Loan Taken` | `file_type` | `sales_masters.file_type`: `Y...` → `L`, `N...` → `C` |
 
-Prefill source: `app/Http/Controllers/SalesMasterController.php:1573-1640`
+Prefill source: `app/Http/Controllers/SalesMasterController.php:1574-1641`
 
 ### Values not from Excel but written on create
 
@@ -294,7 +297,7 @@ Insert source: `app/Services/UnmatchedRecordCreatorService.php:18-146`, `:148-27
 
 Route: `POST /sales-master/consumer-preview/ignore`
 
-Source: `app/Http/Controllers/SalesMasterController.php:1962-2072`
+Source: `app/Http/Controllers/SalesMasterController.php:1978-2088`
 
 Writes table `consumer_ignore`:
 
@@ -316,7 +319,7 @@ Route: `POST /sales-order-import`
 Sources:
 
 - `routes/web.php:266`
-- `app/Http/Controllers/SalesMasterController.php:2526-2540`
+- `app/Http/Controllers/SalesMasterController.php:2564-2578`
 - `app/Imports/Salesorder.php`
 
 This flow does not create sales orders. It imports payments.
@@ -346,7 +349,7 @@ Source: `app/Imports/Salesorder.php:24-74`
 
 ## 9. Parsed but not written at upload
 
-These values are parsed/displayed but are not written by the upload-time default update or portal sync:
+These values are parsed/displayed but are not written by the upload-time default update; some are used by portal sync or create-from-unmatched:
 
 | Excel column | Where it is used |
 |---|---|
@@ -355,7 +358,6 @@ These values are parsed/displayed but are not written by the upload-time default
 | `Email Of Consumer`, `Consumer Email`, `Email` | Create-from-unmatched prefill only. |
 | `Connection Category Name Rwa Domestic`, `Connection Category Name`, `Connection Category` | Create-from-unmatched prefill only. |
 | `Pv Module Make`, `Module Make` | Create-from-unmatched company lookup only. |
-| `Module Capacity Wp`, `Module Capacity` | Create-from-unmatched watt lookup only. |
 | `Inverter Capacity Kw`, `Inverter Capacity` | Create-from-unmatched quotation capacity only. |
 | `Inverter Make` | Create-from-unmatched inverter-company lookup only. |
 | `Inverter Quantity` | Create-from-unmatched quotation quantity only. |
@@ -418,6 +420,7 @@ Source: `app/Services/LoanStatusService.php`
 | Wrong Excel / no matches | Portal sync is skipped when no workbook row matches a sales master. |
 | No upload DB deletes | Upload sync never deletes DB rows; `portal_data` rows absent from the Excel file are left unchanged. |
 | Blank Excel cells | Blank/missing cells are skipped; existing DB values are not erased. Default and recommended updates already skip blank values, and portal sync now skips blank portal fields. |
+| Recommended Loan Taken mapping | In the recommended update only, case-insensitive `Yes`/`Y`/`L` → `L`, `No`/`N`/`C` → `C`; blank or unknown values leave `sales_masters.file_type` unchanged. |
 | Status-only workbook (only nonblank mapped value is under exact `Status`) | Matched portal rows are loaded/created and receive a nonblank `consumer_number`; `current_status_of_application` is written only from each row's nonblank exact-`Status` value, so blank cells leave existing status unchanged; newly inserted rows also get a sales-master `consumer_number` fallback when Excel is blank; never deletes other portal rows. |
 | Default header validation | Automatic default update is skipped unless all default headers are present. |
 | Recommended header validation | Only consumer number plus selected recommended fields are required. |

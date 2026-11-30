@@ -4,15 +4,31 @@
     $unmatchedCount = count($unmatched);
     $missingInExcelCount = count($missingInExcel);
     $ignoredCount = count($ignored);
-    $recommendedFields = [
-        'consumer_name' => 'Consumer Name',
-        'discom_name' => 'DISCOM',
-        'circle_name' => 'Circle',
-        'division_name' => 'Division',
-        'sub_division_name' => 'Sub Division',
-    ];
+    $recommendedFields = $recommendedFields ?? App\Imports\SalesMasterUpdateImport::RECOMMENDED_FIELDS;
+    $previewFields = $recommendedFields;
+    $priorityFields = [];
+    foreach (['consumer_name', 'file_type', 'register_kw'] as $field) {
+        if (isset($previewFields[$field])) {
+            $priorityFields[$field] = $previewFields[$field];
+            unset($previewFields[$field]);
+        }
+    }
+    $previewFields = $priorityFields + $previewFields;
     $recommendedValue = function ($row, $source, $field) {
         return trim((string) ($row[$source][$field] ?? ''));
+    };
+    $displayRecommendedValue = function ($field, $value) {
+        $value = trim((string) $value);
+
+        if ($field !== 'file_type') {
+            return $value;
+        }
+
+        return match (strtoupper($value)) {
+            'C' => 'Cash',
+            'L' => 'Loan',
+            default => $value,
+        };
     };
     $sameRecommendedValue = function ($first, $second) {
         $first = preg_replace('/\s+/', ' ', trim((string) $first));
@@ -244,7 +260,7 @@
                             </th>
                             <th>#</th>
                             <th class="pv-num">Consumer Number</th>
-                            @foreach ($recommendedFields as $field => $label)
+                            @foreach ($previewFields as $field => $label)
                                 <th class="pv-col-{{ $field }}">{{ $label }}</th>
                             @endforeach
                             <th>Sales Order Status</th>
@@ -275,17 +291,19 @@
                                         {{ $row['db_consumer_number'] ?: ($row['consumer_number'] ?? '-') }}
                                     @endif
                                 </td>
-                                @foreach ($recommendedFields as $field => $label)
+                                @foreach ($previewFields as $field => $label)
                                     @php
                                         $excelText = $recommendedValue($row, 'excel_recommended', $field);
                                         $dbText = $recommendedValue($row, 'db_recommended', $field);
+                                        $excelDisplay = $displayRecommendedValue($field, $excelText);
+                                        $dbDisplay = $displayRecommendedValue($field, $dbText);
                                     @endphp
                                     <td class="pv-col-{{ $field }}">
                                         <div class="pv-cell {{ $field === 'consumer_name' ? 'pv-name' : '' }}"
-                                            title="Excel: {{ $excelText }}">{{ $excelText ?: '-' }}</div>
+                                            title="Excel: {{ $excelDisplay }}">{{ $excelDisplay ?: '-' }}</div>
                                         @unless ($sameRecommendedValue($excelText, $dbText))
                                             <div class="pv-cell pv-db {{ $field === 'consumer_name' ? 'pv-name' : '' }}"
-                                                title="DB: {{ $dbText }}"><span class="pv-tag">DB</span>{{ $dbText ?: '-' }}</div>
+                                                title="DB: {{ $dbDisplay }}"><span class="pv-tag">DB</span>{{ $dbDisplay ?: '-' }}</div>
                                         @endunless
                                     </td>
                                 @endforeach
@@ -293,7 +311,7 @@
                             </tr>
                         @empty
                             <tr data-preview-empty="1">
-                                <td colspan="{{ 4 + count($recommendedFields) }}" class="text-center">No recommended updates.</td>
+                                <td colspan="{{ 4 + count($previewFields) }}" class="text-center">No recommended updates.</td>
                             </tr>
                         @endforelse
                     </tbody>

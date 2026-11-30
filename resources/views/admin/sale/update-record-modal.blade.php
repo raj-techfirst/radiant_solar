@@ -1,3 +1,6 @@
+@php
+    $recommendedFields = $recommendedFields ?? App\Imports\SalesMasterUpdateImport::RECOMMENDED_FIELDS;
+@endphp
 <div class="modal fade" id="updateRecordModal" tabindex="-1" aria-labelledby="updateRecordModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
@@ -12,13 +15,7 @@
                     <div id="recommend-update-fields" class="mb-2">
                         <div class="small fw-bold mb-1">Recommend Field</div>
                         <div class="d-flex flex-wrap gap-2">
-                            @foreach ([
-                                'consumer_name' => 'Consumer Name',
-                                'discom_name' => 'DISCOM',
-                                'circle_name' => 'Circle',
-                                'division_name' => 'Division',
-                                'sub_division_name' => 'Sub Division',
-                            ] as $value => $label)
+                            @foreach ($recommendedFields as $value => $label)
                                 <div class="form-check form-check-inline">
                                     <input class="form-check-input recommend-field-checkbox" type="checkbox"
                                         name="recommended_fields[]" id="recommend_{{ $value }}" value="{{ $value }}">
