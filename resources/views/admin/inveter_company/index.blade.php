@@ -17,6 +17,8 @@
                         <th>#</th>
                         <th>{{ __('message.Action') }}</th>
                         <th>Inverter Company Name</th>
+                        <th>Warranty Year</th>
+                        <th>Description</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -43,6 +45,16 @@
                             <label class="form-label" for="name">Name<span class="text-danger">*</span></label>
                             <input type="text" class="form-control" name="name" id="name" placeholder="{{ __('message.Name') }} *">
                             <span class="invalid-feedback d-block" id="error_name" role="alert"></span>
+                        </div>
+                        <div class="col-12 col-md-12 mb-1 custom-input-group">
+                            <label class="form-label" for="warranty_year">Warranty Year<span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" name="warranty_year" id="warranty_year" placeholder="Warranty Year *">
+                            <span class="invalid-feedback d-block" id="error_warranty_year" role="alert"></span>
+                        </div>
+                        <div class="col-12 col-md-12 mb-1 custom-input-group">
+                            <label class="form-label" for="description">Description</label>
+                            <textarea class="form-control" name="description" id="description" rows="2" placeholder="Description"></textarea>
+                            <span class="invalid-feedback d-block" id="error_description" role="alert"></span>
                         </div>
                         <div class="col-md-12 col-12">
                             <button type="submit" class="btn btn-sm btn-primary float-end save">{{ __('message.Submit') }}</button>
@@ -88,6 +100,14 @@
                     data: 'name',
                     name: 'name'
                 },
+                {
+                    data: 'warranty_year',
+                    name: 'warranty_year'
+                },
+                {
+                    data: 'description',
+                    name: 'description'
+                },
             ],
             initComplete: function(settings, json) {
                 var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
@@ -100,7 +120,7 @@
 
     $(document).on('click', '.save', function() {
         var formData = new FormData($("#form")[0]);
-        if ($("#name").val() != "") {
+        if ($.trim($("#name").val()) != "" && $.trim($("#warranty_year").val()) != "") {
             $.ajax({
                 type: "POST",
                 url: "{{route('inveter-company.store')}}",
@@ -111,6 +131,8 @@
                 processData: false,
                 beforeSend: function() {
                     $("#error_name").html(' ');
+                    $("#error_warranty_year").html(' ');
+                    $("#error_description").html(' ');
                     $(".save").html(`<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> {{ __('message.Wait') }}`);
                     $(".save").attr('disabled', true);
                 },
@@ -136,6 +158,9 @@
         } else {
             $("#form").validate({
                 rules: {
+                    warranty_year: {
+                        required: true,
+                    },
                     name: {
                         required: true,
                     },
@@ -143,6 +168,9 @@
                 messages: {
                     name: {
                         required: "{{ __('message.Enter name') }}"
+                    },
+                    warranty_year: {
+                        required: "Enter Warranty Year"
                     },
                 },
                 errorElement: "p",
@@ -163,6 +191,8 @@
     $("#inlineModal").on("hidden.bs.modal", function(e) {
         $(this).find('form').trigger('reset');
         $("#inveter_company_id").val("");
+        $("#warranty_year").val("");
+        $("#description").val("");
         $(".invalid-feedback").html("");
         $(".custom-error").html("");
         // $("#name-error").html("");
@@ -184,6 +214,8 @@
                 if (data.msg_type == "success") {
                     $("#exampleModalTitle").html("Edit Panel Company");
                     $("#name").val(data.result.name);
+                    $("#warranty_year").val(data.result.warranty_year ?? '');
+                    $("#description").val(data.result.description ?? '');
                     $("#inveter_company_id").val(id);
                     $("#inlineModal").modal('show');
                 } else {

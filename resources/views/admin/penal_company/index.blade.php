@@ -16,6 +16,8 @@
                         <th>#</th>
                         <th>{{ __('message.Action') }}</th>
                         <th>Panel Company Name</th>
+                        <th>Warranty Year</th>
+                        <th>Description</th>
                         <th>Logo</th>
                     </tr>
                 </thead>
@@ -43,6 +45,16 @@
                             <label class="form-label" for="name">Name<span class="text-danger">*</span></label>
                             <input type="text" class="form-control" name="name" id="name" placeholder="{{ __('message.Name') }} *">
                             <span class="invalid-feedback d-block" id="error_name" role="alert"></span>
+                        </div>
+                        <div class="col-12 col-md-12 mb-1 custom-input-group">
+                            <label class="form-label" for="warranty_year">Warranty Year<span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" name="warranty_year" id="warranty_year" placeholder="Warranty Year *">
+                            <span class="invalid-feedback d-block" id="error_warranty_year" role="alert"></span>
+                        </div>
+                        <div class="col-12 col-md-12 mb-1 custom-input-group">
+                            <label class="form-label" for="description">Description</label>
+                            <textarea class="form-control" name="description" id="description" rows="2" placeholder="Description"></textarea>
+                            <span class="invalid-feedback d-block" id="error_description" role="alert"></span>
                         </div>
                         <div class="col-12 col-md-12 mb-1 custom-input-group">
                             <label class="form-label" for="logo">Logo</label>
@@ -94,6 +106,14 @@
                     name: 'name'
                 },
                 {
+                    data: 'warranty_year',
+                    name: 'warranty_year'
+                },
+                {
+                    data: 'description',
+                    name: 'description'
+                },
+                {
                     data: 'logo',
                     name: 'logo'
                 },
@@ -110,6 +130,9 @@
     $(document).on('click', '.save', function() {
         $("#form").validate({
             rules: {
+                warranty_year: {
+                    required: true,
+                },
                 name: {
                     required: true,
                 },
@@ -117,6 +140,9 @@
             messages: {
                 name: {
                     required: "{{ __('message.Enter name') }}"
+                },
+                warranty_year: {
+                    required: "Enter Warranty Year"
                 },
             },
             errorElement: "p",
@@ -143,6 +169,8 @@
                 processData: false,
                 beforeSend: function() {
                     $("#error_name").html(' ');
+                    $("#error_warranty_year").html(' ');
+                    $("#error_description").html(' ');
                     $(".save").html(`<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> {{ __('message.Wait') }}`);
                     $(".save").attr('disabled', true);
                 },
@@ -173,6 +201,8 @@
     $("#inlineModal").on("hidden.bs.modal", function(e) {
         $(this).find('form').trigger('reset');
         $("#penal_company_id").val("");
+        $("#warranty_year").val("");
+        $("#description").val("");
         $(".invalid-feedback").html("");
         $(".custom-error").html("");
         // $("#name-error").html("");
@@ -196,6 +226,8 @@
                 if (data.msg_type == "success") {
                     $("#exampleModalTitle").html("Edit Panel Company");
                     $("#name").val(data.result.name);
+                    $("#warranty_year").val(data.result.warranty_year ?? '');
+                    $("#description").val(data.result.description ?? '');
                     $("#penal_company_id").val(id);
                     var img = data.result.logo;
                     var path = "{{asset('upload/company/')}}";

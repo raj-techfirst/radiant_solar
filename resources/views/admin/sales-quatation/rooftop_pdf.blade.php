@@ -10,13 +10,15 @@
      * ------------------------------------------------------------------ */
         $company = [
             'name' => env('APP_NAME'),
-            'email' => 'info@radiantsolarsolution.com',
+            'email' => trim((string) env('APP_OWNER_EMAIL', 'info@radiantsolarsolution.com')),
             'website' => 'www.radiantsolarsolution.com',
-            'address' =>
-                'Office No. 1709, Wings Business Bay, Nr. ITC Fortune Hotel,<br>150 Feet Ring Road, Rajkot, Gujarat 360004',
-            'gstin' => '24ABBFR7294M1ZN',
+            'address' => trim((string) env('APP_OWNER_ADDRESS', 'Office No. 1709, Wings Business Bay, Nr. ITC Fortune Hotel,<br>150 Feet Ring Road, Rajkot, Gujarat 360004')),
+            'gstin' => trim((string) env('APP_OWNER_GST', '24ABBFR7294M1ZN')),
         ];
-        $validDays = 7;
+        $termsPolicyData = \App\Models\Policy::resolvedTermsData($policy_data ?? null, 'resident');
+        $contactName = trim((string) ($sales_data->agent_name ?? '')) ?: trim((string) env('APP_OWNER_NAME', ''));
+        $contactMobile = trim((string) ($sales_data->agent_mobile ?? '')) ?: trim((string) env('APP_OWNER_MOBILE', ''));
+        $validDays = (int) ($termsPolicyData['validity_days'] ?? 7);
 
         /* ------------------------------------------------------------------
      | Helpers
@@ -38,8 +40,11 @@
             return ($neg ? '-' : '') . '₹' . $int . (isset($parts[1]) ? '.' . $parts[1] : '');
         };
         $svg = fn($markup) => 'data:image/svg+xml;base64,' . base64_encode($markup);
-        $logoPath = public_path('img/logo.png');
-        $logoSrc = is_file($logoPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) : null;
+        $proposalImg = function ($file) {
+            $path = public_path('img/proposal/' . $file);
+            return is_file($path) ? 'data:image/png;base64,' . base64_encode(file_get_contents($path)) : null;
+        };
+        $logoSrc = $proposalImg('logo.png');
 
         /* ------------------------------------------------------------------
      | Figures
@@ -50,7 +55,11 @@
         $ratePerKw = $sales_data->total_system_cost > 0 && $kw > 0 ? $sales_data->total_system_cost / $kw : 0;
         $totalSubsidy = (float) $sales_data->subsidy + (float) $sales_data->state_subsidy;
         $netPrice = (float) $sales_data->total_amount - $totalSubsidy;
-        $panelMake = collect($sales_data->company)->pluck('name')->filter()->implode(' / ');
+        $panelMake = collect($sales_data->company ?? [])->pluck('name')->filter()->implode(' / ');
+        $panelWarranty = formatCompanyWarranty($sales_data->company ?? [], '30');
+        $panelWarrantyShort = formatCompanyWarranty($sales_data->company ?? [], '30', true);
+        $inverterWarranty = formatCompanyWarranty($sales_data->inverter_company ?? [], '10');
+        $inverterWarrantyShort = formatCompanyWarranty($sales_data->inverter_company ?? [], '10', true);
 
         /* Commercial offer rows */
         $priceRows = [
@@ -149,101 +158,6 @@
      * ------------------------------------------------------------------ */
         $ic = [];
 
-        $ic['heroPanel'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">' .
-                '<circle cx="321" cy="48" r="37" fill="#F07C00"/><circle cx="321" cy="48" r="22" fill="#FFB25E"/>' .
-                '<polygon points="80,100 397,100 328,295 10,295" fill="#2E3A48"/>' .
-                '<g stroke="#8C97A4" stroke-width="1.2">' .
-                '<line x1="143.4" y1="100" x2="73.6" y2="295"/><line x1="206.8" y1="100" x2="137.2" y2="295"/>' .
-                '<line x1="270.2" y1="100" x2="200.8" y2="295"/><line x1="333.6" y1="100" x2="264.4" y2="295"/>' .
-                '<line x1="62.5" y1="148.75" x2="379.75" y2="148.75"/><line x1="45" y1="197.5" x2="362.5" y2="197.5"/>' .
-                '<line x1="27.5" y1="246.25" x2="345.25" y2="246.25"/></g>' .
-                '<polyline points="80,100 10,295 328,295" fill="none" stroke="#F07C00" stroke-width="2.5"/></svg>',
-        );
-
-        $ic['heroStrip'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="924" height="90" viewBox="0 0 924 90" preserveAspectRatio="none">' .
-                '<polygon points="0,0 924,0 0,70" fill="#1F2832"/><polygon points="0,70 924,0 924,24 0,90" fill="#F07C00"/></svg>',
-        );
-
-        $ic['panel'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">' .
-                '<g stroke="#F07C00" stroke-width="1.4"><line x1="12" y1="2" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="22"/>' .
-                '<line x1="2" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="22" y2="12"/>' .
-                '<line x1="5" y1="5" x2="6.8" y2="6.8"/><line x1="19" y1="5" x2="17.2" y2="6.8"/>' .
-                '<line x1="5" y1="19" x2="6.8" y2="17.2"/><line x1="19" y1="19" x2="17.2" y2="17.2"/></g>' .
-                '<circle cx="12" cy="12" r="5.5" fill="#F07C00"/>' .
-                '<g stroke="#F7A85A" stroke-width="0.9" stroke-dasharray="1.5,1.8"><line x1="18" y1="17" x2="30" y2="34"/><line x1="21" y1="15" x2="36" y2="34"/><line x1="23" y1="12" x2="42" y2="34"/></g>' .
-                '<polygon points="28,36 78,36 66,68 14,68" fill="#1F2832"/>' .
-                '<g stroke="#8C97A4" stroke-width="0.9"><line x1="40.5" y1="36" x2="27" y2="68"/><line x1="53" y1="36" x2="40" y2="68"/><line x1="65.5" y1="36" x2="53" y2="68"/>' .
-                '<line x1="23.33" y1="46.67" x2="74" y2="46.67"/><line x1="18.67" y1="57.33" x2="70" y2="57.33"/></g>' .
-                '<line x1="12" y1="69.5" x2="68" y2="69.5" stroke="#F07C00" stroke-width="2.5"/>' .
-                '<g stroke="#1F2832" stroke-width="2"><line x1="22" y1="71" x2="18" y2="77"/><line x1="58" y1="71" x2="62" y2="77"/></g></svg>',
-        );
-
-        $box =
-            '<rect x="0" y="0" width="42" height="42" rx="7" ry="7" fill="#1F2832"/><rect x="3" y="3" width="36" height="36" rx="5" ry="5" fill="none" stroke="#3D4A59" stroke-width="1"/><circle cx="36" cy="7" r="2.5" fill="#F07C00"/>';
-        $ic['dc'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42">' .
-                $box .
-                '<text x="11.6" y="25.6" font-family="DejaVu Sans" font-weight="bold" font-size="13" fill="#FFFFFF">DC</text></svg>',
-        );
-        $ic['ac'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42">' .
-                $box .
-                '<text x="11.6" y="25.6" font-family="DejaVu Sans" font-weight="bold" font-size="13" fill="#FFFFFF">AC</text></svg>',
-        );
-        $ic['inverter'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42">' .
-                $box .
-                '<line x1="11" y1="32" x2="31" y2="11" stroke="#F07C00" stroke-width="2"/>' .
-                '<text x="7" y="16" font-family="DejaVu Sans" font-weight="bold" font-size="8" fill="#FFFFFF">DC</text>' .
-                '<text x="23" y="35" font-family="DejaVu Sans" font-weight="bold" font-size="8" fill="#FFFFFF">AC</text></svg>',
-        );
-        $ic['genMeter'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42">' .
-                '<circle cx="21" cy="21" r="19" fill="#FFFFFF" stroke="#1F2832" stroke-width="3"/>' .
-                '<path d="M 9 24 A 12 12 0 0 1 21 12" fill="none" stroke="#F07C00" stroke-width="4"/>' .
-                '<path d="M 21 12 A 12 12 0 0 1 33 24" fill="none" stroke="#C9CED4" stroke-width="4"/>' .
-                '<line x1="21" y1="24" x2="29" y2="13" stroke="#1F2832" stroke-width="2.5"/><circle cx="21" cy="24" r="2.5" fill="#1F2832"/>' .
-                '<text x="15.1" y="34" font-family="DejaVu Sans" font-weight="bold" font-size="5.5" fill="#6B7280">kWh</text></svg>',
-        );
-        $ic['house'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="56" height="50" viewBox="0 0 56 50">' .
-                '<rect x="44" y="3" width="6" height="13" fill="#1F2832"/>' .
-                '<polygon points="1,22 28,2 55,22" fill="#F07C00"/>' .
-                '<rect x="9" y="22" width="38" height="26" fill="#FFFFFF" stroke="#1F2832" stroke-width="3"/>' .
-                '<rect x="15" y="28" width="9" height="9" fill="#FDE8CC" stroke="#1F2832" stroke-width="1.5"/>' .
-                '<rect x="31" y="30" width="9" height="18" fill="#1F2832"/></svg>',
-        );
-        $ic['netMeter'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42">' .
-                '<circle cx="21" cy="21" r="19" fill="#FFFFFF" stroke="#1F2832" stroke-width="3"/>' .
-                '<line x1="12" y1="16" x2="28" y2="16" stroke="#F07C00" stroke-width="2"/><polygon points="27,12 32,16 27,20" fill="#F07C00"/>' .
-                '<line x1="14" y1="26" x2="30" y2="26" stroke="#1F2832" stroke-width="2"/><polygon points="15,22 10,26 15,30" fill="#1F2832"/></svg>',
-        );
-        $ic['transformer'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="46" viewBox="0 0 40 46">' .
-                '<rect x="11" y="0" width="4" height="10" fill="#F07C00"/><rect x="25" y="0" width="4" height="10" fill="#F07C00"/>' .
-                '<rect x="4" y="9" width="32" height="30" rx="3" ry="3" fill="#1F2832"/>' .
-                '<g stroke="#4A5664" stroke-width="1.3"><line x1="11" y1="14" x2="11" y2="34"/><line x1="15.5" y1="14" x2="15.5" y2="34"/><line x1="20" y1="14" x2="20" y2="34"/><line x1="24.5" y1="14" x2="24.5" y2="34"/><line x1="29" y1="14" x2="29" y2="34"/></g>' .
-                '<rect x="2" y="39" width="36" height="5" fill="#F07C00"/></svg>',
-        );
-        $ic['tower'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="52" viewBox="0 0 40 52">' .
-                '<g stroke="#F07C00" stroke-width="1.6"><line x1="14" y1="16" x2="27" y2="34"/><line x1="26" y1="16" x2="13" y2="34"/><line x1="12" y1="34" x2="29" y2="50"/><line x1="28" y1="34" x2="11" y2="50"/></g>' .
-                '<g stroke="#1F2832" stroke-width="2.2"><line x1="17" y1="1" x2="7" y2="51"/><line x1="23" y1="1" x2="33" y2="51"/>' .
-                '<line x1="5" y1="7" x2="35" y2="7"/><line x1="9" y1="15" x2="31" y2="15"/><line x1="17" y1="1" x2="23" y2="1"/></g></svg>',
-        );
-        $ic['arrow'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="29" height="8" viewBox="0 0 29 8"><line x1="0" y1="4" x2="23" y2="4" stroke="#F07C00" stroke-width="1.3"/><polygon points="22,0.5 29,4 22,7.5" fill="#F07C00"/></svg>',
-        );
-        $ic['arrow2'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="29" height="8" viewBox="0 0 29 8"><polygon points="0,4 7,0.5 7,7.5" fill="#F07C00"/><line x1="6" y1="4" x2="23" y2="4" stroke="#F07C00" stroke-width="1.3"/><polygon points="22,0.5 29,4 22,7.5" fill="#F07C00"/></svg>',
-        );
-        $ic['arrowDown'] = $svg(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="24" viewBox="0 0 10 24"><line x1="5" y1="0" x2="5" y2="18" stroke="#F07C00" stroke-width="1.3"/><polygon points="1,17 9,17 5,24" fill="#F07C00"/></svg>',
-        );
         $ic['check'] = $svg(
             '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 15 15"><circle cx="7.5" cy="7.5" r="7.5" fill="#F07C00"/><polyline points="4.3,7.8 6.6,10.1 10.8,5.2" fill="none" stroke="#FFFFFF" stroke-width="1.5"/></svg>',
         );
@@ -438,8 +352,10 @@
 
         /* Page 1 */
         .hero {
-            background: #1F2832;
-            height: 225pt;
+            position: relative;
+            width: 595.28pt;
+            height: 320.1pt;
+            overflow: hidden;
         }
 
         .hero-label {
@@ -877,24 +793,14 @@
     </div>
 
     <div class="hero">
-        <table style="width: 100%;">
-            <tr>
-                <td style="padding: 55pt 0 0 30pt;">
-                    <div class="hero-label">ROOFTOP SOLAR PROPOSAL</div>
-                    <div class="hero-title">Your home,<br>powered by<br><span class="orange">the sun.</span></div>
-                    <div class="hero-sub">Grid-tied {{ $kw }} kW residential system &nbsp;•&nbsp; Turnkey with
-                        subsidy</div>
-                </td>
-                <td style="width: 258pt; padding: 6pt 10pt 0 0;">
-                    <img src="{{ $ic['heroPanel'] }}" style="width: 258pt; height: 193pt;">
-                </td>
-            </tr>
-        </table>
+        <img src="{{ $proposalImg('hero.png') }}" style="position: absolute; left: 0; top: 0; width: 595.28pt; height: 320.1pt;">
+        <div class="hero-label" style="position: absolute; left: 30pt; top: 55pt;">ROOFTOP SOLAR PROPOSAL</div>
+        <div class="hero-title" style="position: absolute; left: 30pt; top: 75pt; margin-top: 0;">Your home,<br>powered by<br><span class="orange">the sun.</span></div>
+        <div class="hero-sub" style="position: absolute; left: 30pt; top: 198pt; margin-top: 0;">Grid-tied {{ $kw }} kW residential system &nbsp;&bull;&nbsp; Turnkey with subsidy</div>
     </div>
-    <img src="{{ $ic['heroStrip'] }}" style="width: 595.28pt; height: 58pt; margin-top: -1pt;">
 
     <div class="wrap">
-        <div class="prep" style="margin-top: 42pt;">
+        <div class="prep" style="margin-top: 6pt;">
             <table style="width: 100%;">
                 <tr>
                     <td>
@@ -960,9 +866,9 @@
 
         <div class="sign" style="margin-top: 42pt;">
             <div class="muted" style="font-size: 8pt;">Sunniest regards,</div>
-            <div class="b" style="font-size: 11.5pt; margin-top: 3pt;">{{ $sales_data->agent_name }}</div>
+            <div class="b" style="font-size: 11.5pt; margin-top: 3pt;">{{ $contactName }}</div>
             <div class="muted" style="font-size: 7pt; margin-top: 2pt;">Authorised Person &nbsp;•&nbsp;
-                {{ $company['name'] }} &nbsp;•&nbsp; {{ $sales_data->agent_mobile }}</div>
+                {{ $company['name'] }} &nbsp;•&nbsp; {{ $contactMobile }}</div>
         </div>
     </div>
 
@@ -998,125 +904,7 @@
         <div class="h1-line"></div>
         <div class="lead">Sunlight to savings — the flow of your {{ $kw }} kW grid-tied system.</div>
 
-        <div class="flow" style="margin-top: 18pt;">
-            <table>
-                {{-- Row 1: generation side --}}
-                <tr>
-                    <td style="width: 84pt; height: 80pt; vertical-align: bottom;"><img src="{{ $ic['panel'] }}"
-                            style="width: 80pt; height: 80pt; margin: 0 auto;"></td>
-                    <td style="width: 31pt; vertical-align: bottom; padding-bottom: 17pt;"><img
-                            src="{{ $ic['arrow'] }}" style="width: 29pt; height: 8pt; margin: 0 auto;"></td>
-                    <td style="width: 70pt; vertical-align: bottom;"><img src="{{ $ic['dc'] }}"
-                            style="width: 42pt; height: 42pt; margin: 0 auto;"></td>
-                    <td style="width: 31pt; vertical-align: bottom; padding-bottom: 17pt;"><img
-                            src="{{ $ic['arrow'] }}" style="width: 29pt; height: 8pt; margin: 0 auto;"></td>
-                    <td style="width: 70pt; vertical-align: bottom;"><img src="{{ $ic['inverter'] }}"
-                            style="width: 42pt; height: 42pt; margin: 0 auto;"></td>
-                    <td style="width: 31pt; vertical-align: bottom; padding-bottom: 17pt;"><img
-                            src="{{ $ic['arrow'] }}" style="width: 29pt; height: 8pt; margin: 0 auto;"></td>
-                    <td style="width: 70pt; vertical-align: bottom;"><img src="{{ $ic['ac'] }}"
-                            style="width: 42pt; height: 42pt; margin: 0 auto;"></td>
-                    <td style="width: 31pt; vertical-align: bottom; padding-bottom: 17pt;"><img
-                            src="{{ $ic['arrow'] }}" style="width: 29pt; height: 8pt; margin: 0 auto;"></td>
-                    <td style="width: 90pt; vertical-align: bottom;"><img src="{{ $ic['genMeter'] }}"
-                            style="width: 42pt; height: 42pt; margin: 0 auto;"></td>
-                </tr>
-                <tr>
-                    <td>
-                        <div class="t">Solar panels</div>
-                        <div class="s">Sunlight to DC power</div>
-                    </td>
-                    <td></td>
-                    <td>
-                        <div class="t">DC box</div>
-                        <div class="s">DC protection</div>
-                    </td>
-                    <td></td>
-                    <td>
-                        <div class="t">Inverter</div>
-                        <div class="s">DC to AC</div>
-                    </td>
-                    <td></td>
-                    <td>
-                        <div class="t">AC box</div>
-                        <div class="s">AC protection</div>
-                    </td>
-                    <td></td>
-                    <td>
-                        <div class="t">Generation meter</div>
-                        <div class="s">Counts solar units</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td colspan="8"></td>
-                    <td style="padding-top: 3pt;"><img src="{{ $ic['arrowDown'] }}"
-                            style="width: 8pt; height: 20pt; margin: 0 auto;"></td>
-                </tr>
-                {{-- Row 2: consumption / grid side --}}
-                <tr>
-                    <td colspan="2" style="vertical-align: middle; padding-right: 6pt;">
-                        <div class="legend">
-                            <table>
-                                <tr>
-                                    <td style="width: 11pt;">
-                                        <div class="dot" style="background: #F07C00;"></div>
-                                    </td>
-                                    <td>Solar powers home first</td>
-                                </tr>
-                                <tr>
-                                    <td>
-                                        <div class="dot" style="background: #1E9E6A;"></div>
-                                    </td>
-                                    <td>Surplus exported to grid</td>
-                                </tr>
-                                <tr>
-                                    <td>
-                                        <div class="dot" style="background: #1F2832;"></div>
-                                    </td>
-                                    <td>Grid supplies at night</td>
-                                </tr>
-                            </table>
-                        </div>
-                    </td>
-                    <td style="vertical-align: bottom; height: 50pt;"><img src="{{ $ic['tower'] }}"
-                            style="width: 40pt; height: 52pt; margin: 0 auto;"></td>
-                    <td style="vertical-align: middle;"><img src="{{ $ic['arrow2'] }}"
-                            style="width: 29pt; height: 8pt; margin: 0 auto;"></td>
-                    <td style="vertical-align: bottom;"><img src="{{ $ic['transformer'] }}"
-                            style="width: 40pt; height: 46pt; margin: 0 auto;"></td>
-                    <td style="vertical-align: middle;"><img src="{{ $ic['arrow2'] }}"
-                            style="width: 29pt; height: 8pt; margin: 0 auto;"></td>
-                    <td style="vertical-align: bottom;"><img src="{{ $ic['netMeter'] }}"
-                            style="width: 42pt; height: 42pt; margin: 0 auto 2pt auto;"></td>
-                    <td style="vertical-align: middle;"><img src="{{ $ic['arrow2'] }}"
-                            style="width: 29pt; height: 8pt; margin: 0 auto;"></td>
-                    <td style="vertical-align: bottom;"><img src="{{ $ic['house'] }}"
-                            style="width: 56pt; height: 50pt; margin: 0 auto;"></td>
-                </tr>
-                <tr>
-                    <td colspan="2"></td>
-                    <td>
-                        <div class="t">Grid</div>
-                        <div class="s">Supply &amp; export</div>
-                    </td>
-                    <td></td>
-                    <td>
-                        <div class="t">Transformer</div>
-                        <div class="s">DISCOM network</div>
-                    </td>
-                    <td></td>
-                    <td>
-                        <div class="t">Net meter</div>
-                        <div class="s">Import / export</div>
-                    </td>
-                    <td></td>
-                    <td>
-                        <div class="t">Home loads</div>
-                        <div class="s">Used first</div>
-                    </td>
-                </tr>
-            </table>
-        </div>
+        <img src="{{ $proposalImg('how-it-works.png') }}" style="width: 535pt; height: 218.8pt; margin-top: 18pt; display: block;">
 
         <div class="h3" style="margin-top: 22pt;">Scope of work</div>
         <table class="scope" style="width: 100%; margin-top: 9pt;">
@@ -1140,7 +928,7 @@
             'Branded parts',
             collect([$panelMake, $sales_data->inveter_company_id, 'L&T / Schneider', 'Havells / Polycab'])->filter()->implode(', '),
         ],
-        ['Long warranty', '30-yr panel, 10-yr inverter'],
+        ['Long warranty', $panelWarrantyShort . ' panel, ' . $inverterWarrantyShort . ' inverter'],
     ] as $i => [$t, $s])
                     @if ($i > 0)
                         <td style="width: 13.5pt;"></td>
@@ -1160,7 +948,7 @@
         <img src="{{ $ic['journey'] }}" style="width: 535pt; height: 30pt; margin-top: 12pt;">
         <table class="steps" style="width: 100%;">
             <tr>
-                @foreach ([['Accept offer', 'Valid ' . $validDays . ' days'], ['10% advance', 'With purchase order'], ['90% payment', 'Before material dispatch'], ['Installation', 'Delivery ~90 days from PO'], ['Commissioning', 'Plant handed over']] as [$t, $s])
+                @foreach ([['Accept offer', 'Valid ' . $validDays . ' days'], [$termsPolicyData['payment_terms'][0]['percentage'] . ' advance', $termsPolicyData['payment_terms'][0]['label']], [$termsPolicyData['payment_terms'][1]['percentage'] . ' payment', $termsPolicyData['payment_terms'][1]['label']], ['Installation', 'Delivery ~90 days from PO'], ['Commissioning', 'Plant handed over']] as [$t, $s])
                     <td>
                         <div class="t">{{ $t }}</div>
                         <div class="s">{{ $s }}</div>
@@ -1279,26 +1067,48 @@
         <div class="h1">Warranty &amp; Terms</div>
         <div class="h1-line"></div>
 
-        <table style="width: 100%; margin-top: 22pt;">
+        @php
+            $warrantyCards = buildProposalWarrantyCards(
+                $sales_data,
+                '30',
+                'Module performance',
+                '10 yrs against manufacturing defects. 90% output for first 10 yrs, 80% output for next 15 yrs.',
+                'Inverter warranty',
+                "As per inverter manufacturer's terms and conditions.",
+                $termsPolicyData['warranty_cards']
+            );
+            $cardCount = count($warrantyCards);
+            $perRow = $cardCount <= 4 ? $cardCount : (int) ceil($cardCount / 2);
+            $cardRows = array_chunk($warrantyCards, max(1, $perRow));
+            $isMultiRow = count($cardRows) > 1;
+            $gapPt = $perRow <= 3 ? 13.5 : 10;
+            $cardWidthPt = round((535 - ($perRow - 1) * $gapPt) / $perRow, 2);
+            $warStyle = $isMultiRow ? 'height: 54pt; padding: 8pt 9pt 6pt 9pt;' : '';
+            $bigStyle = $isMultiRow ? 'font-size: 14.5pt; line-height: 13pt;' : ($perRow === 4 ? 'font-size: 17pt; line-height: 15pt;' : '');
+            $descStyle = $isMultiRow ? 'margin-top: 2pt; font-size: 6pt; line-height: 6.8pt;' : '';
+        @endphp
+        @foreach ($cardRows as $rowIdx => $rowCards)
+        <table style="width: 100%; margin-top: {{ $rowIdx === 0 ? ($isMultiRow ? 10 : 22) : 6 }}pt;">
             <tr>
-                @foreach ([['30 yrs', 'Module performance', '10 yrs against manufacturing defects. 90% output for first 10 yrs, 80% output for next 15 yrs.'], ['10 yrs', 'Inverter warranty', "As per inverter manufacturer's terms and conditions."], ['5 yrs', 'Other equipment', 'From the date of installation of the project.']] as $i => [$big, $t, $s])
+                @foreach ($rowCards as $i => $card)
                     @if ($i > 0)
-                        <td style="width: 13.5pt;"></td>
+                        <td style="width: {{ $gapPt }}pt;"></td>
                     @endif
-                    <td style="width: 169pt;">
-                        <div class="war">
-                            <div class="big">{{ $big }}</div>
-                            <div class="t">{{ $t }}</div>
-                            <div class="s">{{ $s }}</div>
+                    <td style="width: {{ $cardWidthPt }}pt;">
+                        <div class="war" style="{{ $warStyle }}">
+                            <div class="big" style="{{ $bigStyle }}">{{ $card['big'] }}</div>
+                            <div class="t">{{ $card['title'] }}</div>
+                            <div class="s" style="{{ $descStyle }}">{!! $card['desc'] !!}</div>
                         </div>
                     </td>
                 @endforeach
             </tr>
         </table>
+        @endforeach
 
-        <div class="h4" style="margin-top: 20pt;">Warranty exclusions</div>
+        <div class="h4" style="margin-top: {{ $isMultiRow ? 11 : 20 }}pt;">Warranty exclusions</div>
         <table class="bullets" style="width: 100%; margin-top: 9pt;">
-            @foreach (['Breakage of panels or any other equipment is not covered under warranty.', 'Products damaged, misused, abnormally handled, or not maintained as per the product manual.', 'Unauthorised tampering with electrical parts and connections.', 'Abnormal environmental conditions such as acid rain, earthquake, heavy wind, rains, etc.'] as $line)
+            @foreach ($termsPolicyData['warranty_exclusions'] as $line)
                 <tr>
                     <td class="bd">
                         <div></div>
@@ -1308,15 +1118,15 @@
             @endforeach
         </table>
 
-        <div class="h4" style="margin-top: 13pt;">Payment terms</div>
+        <div class="h4" style="margin-top: {{ $isMultiRow ? 8 : 13 }}pt;">Payment terms</div>
         <table style="width: 100%; margin-top: 9pt;">
             <tr>
                 <td style="width: 261pt;">
                     <div class="pay" style="background: #1F2832;">
                         <table>
                             <tr>
-                                <td class="pct orange">10%</td>
-                                <td class="txt">Advance with purchase order</td>
+                                <td class="pct orange">{{ $termsPolicyData['payment_terms'][0]['percentage'] }}</td>
+                                <td class="txt">{{ $termsPolicyData['payment_terms'][0]['label'] }}</td>
                             </tr>
                         </table>
                     </div>
@@ -1326,8 +1136,8 @@
                     <div class="pay" style="background: #F07C00;">
                         <table>
                             <tr>
-                                <td class="pct" style="color: #FFFFFF;">90%</td>
-                                <td class="txt">Before material dispatch</td>
+                                <td class="pct" style="color: #FFFFFF;">{{ $termsPolicyData['payment_terms'][1]['percentage'] }}</td>
+                                <td class="txt">{{ $termsPolicyData['payment_terms'][1]['label'] }}</td>
                             </tr>
                         </table>
                     </div>
@@ -1335,9 +1145,9 @@
             </tr>
         </table>
 
-        <div class="h4" style="margin-top: 17pt;">Delivery, insurance &amp; validity</div>
+        <div class="h4" style="margin-top: {{ $isMultiRow ? 10 : 17 }}pt;">Delivery, insurance &amp; validity</div>
         <table class="bullets" style="width: 100%; margin-top: 9pt;">
-            @foreach (['Delivery: normally 90 days from the date of PO, subject to all legal procedures and sanctions from concerned Govt. departments.', 'Insurance: after commissioning the plant is handed over to the client, who arranges suitable asset insurance for the PV system.', 'Validity: this offer remains open for acceptance for ' . $validDays . ' days from the date of the offer.'] as $line)
+            @foreach ($termsPolicyData['delivery_terms'] as $line)
                 <tr>
                     <td class="bd">
                         <div></div>
@@ -1347,7 +1157,7 @@
             @endforeach
         </table>
 
-        <div class="po" style="margin-top: 17pt;">
+        <div class="po" style="margin-top: {{ $isMultiRow ? 10 : 17 }}pt;">
             <table style="width: 100%;">
                 <tr>
                     <td style="width: 55%; padding-right: 12pt;">
@@ -1381,12 +1191,12 @@
             </table>
         </div>
 
-        <table class="cta" style="width: 100%; margin-top: 19pt;">
+        <table class="cta" style="width: 100%; margin-top: {{ $isMultiRow ? 11 : 19 }}pt;">
             <tr>
                 <td class="l">
                     <div style="font-size: 13pt; font-weight: bold;">Ready to go solar?</div>
                     <div style="font-size: 7.8pt; color: #C3C8CF; line-height: 9.4pt; margin-top: 6pt;">
-                        Call {{ $sales_data->agent_name }} on {{ $sales_data->agent_mobile }}<br>or write to
+                        Call {{ $contactName }} on {{ $contactMobile }}<br>or write to
                         {{ $company['email'] }}
                     </div>
                 </td>

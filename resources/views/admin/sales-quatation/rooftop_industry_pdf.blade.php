@@ -2,13 +2,14 @@
     /* ---------- Company details (edit here) ---------- */
     $companyName    = env('APP_NAME', 'Radiant Solar Solutions');
     $companyShort   = env('APP_SORT', 'RSS');
-    $companyEmail   = 'info@radiantsolarsolution.com';
+    $companyEmail   = trim((string) env('APP_OWNER_EMAIL', 'info@radiantsolarsolution.com'));
     $companyWebsite = 'www.radiantsolarsolution.com';
-    $companyAddress = 'Office No. 1709, Wings Business Bay, Nr. ITC Fortune Hotel,<br>150 Feet Ring Road, Rajkot, Gujarat 360004';
-    $companyGstin   = '24ABBFR7294M1ZN';
+    $companyAddress = trim((string) env('APP_OWNER_ADDRESS', 'Office No. 1709, Wings Business Bay, Nr. ITC Fortune Hotel,<br>150 Feet Ring Road, Rajkot, Gujarat 360004'));
+    $companyGstin   = trim((string) env('APP_OWNER_GST', '24ABBFR7294M1ZN'));
+    $contactName    = trim((string) ($sales_data->agent_name ?? '')) ?: trim((string) env('APP_OWNER_NAME', ''));
+    $contactMobile  = trim((string) ($sales_data->agent_mobile ?? '')) ?: trim((string) env('APP_OWNER_MOBILE', ''));
 
-    // false = designed terms exactly as in the PDF, true = print $policy_data->policy instead
-    $useDbPolicy = false;
+    $termsPolicyData = \App\Models\Policy::resolvedTermsData($policy_data ?? null, 'roof');
 
     /* ---------- Helpers ---------- */
     // Indian digit grouping: 461557 => 4,61,557
@@ -53,6 +54,8 @@
     /* ---------- BOM rows ---------- */
     $makes = [];
     foreach ($sales_data->company as $c) { $makes[] = $c['name']; }
+    $panelWarranty = formatCompanyWarranty($sales_data->company ?? [], '25');
+    $inverterWarranty = formatCompanyWarranty($sales_data->inverter_company ?? [], '10');
 
     $bom = [
         ['item' => 'Solar modules (' . e($sales_data->penal_type_name) . ')', 'qty' => $sales_data->penal_nos . ' Nos',
@@ -158,7 +161,7 @@
     <div class="a r b orange nw" style="right:30pt; top:21pt; font-size:8.2pt; letter-spacing:0.5pt;">Ref: {{ $ref }}</div>
     <div class="a r grey nw" style="right:30pt; top:32.5pt; font-size:6.8pt;">Date: {{ $date }}</div>
 
-    <img class="a" src="{{ $img('hero.png') }}" style="left:0; top:75pt; width:595.5pt; height:320.3pt;">
+    <img class="a" src="{{ $img($place === 'home' ? 'hero.png' : 'hero-commercial.png') }}" style="left:0; top:75pt; width:595.5pt; height:320.3pt;">
     <div class="a b orange nw" style="left:30pt; top:131pt; font-size:9pt; letter-spacing:1pt;">{{ strtoupper($type) }} SOLAR PROPOSAL</div>
     <div class="a b white" style="left:30pt; top:153pt; width:320pt; font-size:30pt; line-height:28.1pt;">Power your<br>{{ $place }} with<br><span class="orange">the sun.</span></div>
     <div class="a nw" style="left:30pt; top:290pt; font-size:8.6pt; color:#d5dbe2;">Grid-tied {{ $kw }} kW rooftop system &nbsp;&bull;&nbsp; Turnkey EPC</div>
@@ -193,8 +196,8 @@
 
     <div class="a" style="left:30pt; top:736pt; width:535.5pt; height:0.75pt; background-color:#e3e6ea;"></div>
     <div class="a grey nw" style="left:30pt; top:746pt; font-size:7.9pt;">Sunniest regards, &nbsp;For, {{ $companyName }}</div>
-    <div class="a b nw" style="left:30pt; top:759pt; font-size:10.5pt;">{{ $sales_data->agent_name }}</div>
-    <div class="a grey nw" style="left:30pt; top:773.5pt; font-size:7.1pt;">Authorised Person &nbsp;&bull;&nbsp; {{ $sales_data->agent_mobile }}</div>
+    <div class="a b nw" style="left:30pt; top:759pt; font-size:10.5pt;">{{ $contactName }}</div>
+    <div class="a grey nw" style="left:30pt; top:773.5pt; font-size:7.1pt;">Authorised Person &nbsp;&bull;&nbsp; {{ $contactMobile }}</div>
 
     <div class="a bg-orange" style="left:0; top:802.5pt; width:595.5pt; height:3pt;"></div>
     <div class="a bg-dark" style="left:0; top:805.5pt; width:595.5pt; height:36.5pt;"></div>
@@ -213,7 +216,7 @@
     <div class="a h1 nw">How it works</div>
     <div class="a bar"></div>
     <div class="a grey nw" style="left:30pt; top:135pt; font-size:9pt;">Sunlight to savings &mdash; the flow of your {{ $kw }} kW grid-tied system.</div>
-    <img class="a" src="{{ $img('flow.png') }}" style="left:30pt; top:161pt; width:535.5pt; height:219pt;">
+    <img class="a" src="{{ $img($place === 'home' ? 'how-it-works.png' : 'flow.png') }}" style="left:30pt; top:161pt; width:535.5pt; height:219pt;">
 
     <div class="a h2 nw" style="top:400pt;">Who does what</div>
     <div class="a bg-dark" style="left:30pt; top:423pt; width:261pt; height:236pt; border-radius:7pt;"></div>
@@ -244,7 +247,7 @@
 
     <div class="a h2 nw" style="top:679pt;">Your journey</div>
     <div class="a" style="left:83pt; top:717pt; width:429pt; height:2pt; background-color:#e3e6ea;"></div>
-    @foreach ([['Accept offer', 'Approve the quotation'], ['10% advance', 'With purchase order'], ['90% payment', 'Before material dispatch'],
+    @foreach ([['Accept offer', 'Approve the quotation'], [$termsPolicyData['payment_terms'][0]['percentage'] . ' advance', $termsPolicyData['payment_terms'][0]['label']], [$termsPolicyData['payment_terms'][1]['percentage'] . ' payment', $termsPolicyData['payment_terms'][1]['label']],
                ['Installation', 'Delivery ~90 days from PO'], ['Commissioning', 'Plant handed over']] as $i => $step)
         <div class="a" style="left:{{ 69.3 + $i * 107.1 }}pt; top:704.4pt; width:23.5pt; height:23.5pt; border:2.4pt solid #ef7b00; border-radius:14.2pt; background-color:#fff;"></div>
         <div class="a b orange c" style="left:{{ 69.3 + $i * 107.1 }}pt; top:712.5pt; width:28.4pt; font-size:10.5pt;">{{ $i + 1 }}</div>
@@ -372,65 +375,117 @@
     <div class="a h1 nw">Warranty &amp; Terms</div>
     <div class="a bar"></div>
 
-    @if ($useDbPolicy)
-        <div class="a" style="left:30pt; top:136pt; width:535.5pt; height:420pt; overflow:hidden; font-size:8.2pt; line-height:9.8pt;">{!! $policy_data->policy !!}</div>
-    @else
-        @foreach ([
-            [30,    '25 yrs', 'Solar modules',     '5 yrs against defects. 90%<br>output first 10 yrs, 80% output<br>next 15 yrs.'],
-            [167.2, '10 yrs', 'Inverter',          'As per inverter manufacturer\'s<br>terms and conditions.'],
-            [304.5, '1 yr',   'Balance of system', 'Warranty on the balance of<br>the system.'],
-            [441.8, '1 yr',   'Workmanship',       'Installation workmanship<br>warranty.'],
-        ] as $w)
-            <div class="a bg-orange" style="left:{{ $w[0] }}pt; top:136pt; width:123.8pt; height:14pt; border-radius:6pt;"></div>
-            <div class="a bg-soft" style="left:{{ $w[0] }}pt; top:139pt; width:123.8pt; height:100.5pt; border-radius:4pt 4pt 6pt 6pt;"></div>
-            <div class="a b nw" style="left:{{ $w[0] + 10 }}pt; top:153pt; font-size:19.5pt;">{{ $w[1] }}</div>
-            <div class="a b orange nw" style="left:{{ $w[0] + 10 }}pt; top:178pt; font-size:7.9pt;">{{ $w[2] }}</div>
-            <div class="a grey" style="left:{{ $w[0] + 10 }}pt; top:193pt; width:110pt; font-size:6.6pt; line-height:7.4pt;">{!! $w[3] !!}</div>
+    @php
+        $warrantyCards = buildProposalWarrantyCards(
+            $sales_data,
+            '25',
+            'Solar modules',
+            '5 yrs against defects. 90%<br>output first 10 yrs, 80% output<br>next 15 yrs.',
+            'Inverter',
+            "As per inverter manufacturer's<br>terms and conditions.",
+            $termsPolicyData['warranty_cards']
+        );
+        $cardCount = count($warrantyCards);
+        $perRow = $cardCount <= 5 ? $cardCount : (int) ceil($cardCount / 2);
+        $cardRows = array_chunk($warrantyCards, max(1, $perRow));
+        $isMultiRow = count($cardRows) > 1;
+        $gapPt = $perRow <= 4 ? 13.43 : 8;
+        $cardWidthPt = $perRow === 4 ? 123.8 : round((535.5 - ($perRow - 1) * $gapPt) / $perRow, 2);
+        $barHeightPt = $isMultiRow ? 10 : 14;
+        $boxHeightPt = $isMultiRow ? 51 : 100.5;
+        $rowStepPt = $isMultiRow ? 59 : 110;
+        $bigTopOffset = $isMultiRow ? 9 : 17;
+        $titleTopOffset = $isMultiRow ? 26 : 42;
+        $descTopOffset = $isMultiRow ? 36 : 57;
+        $bigSizePt = $isMultiRow ? 14 : ($perRow === 5 ? 16 : 19.5);
+        $titleSizePt = $isMultiRow ? 6.8 : ($perRow === 5 ? 7.0 : 7.9);
+        $descSizePt = $isMultiRow ? 5.5 : ($perRow === 5 ? 5.9 : 6.6);
+        $descLinePt = $isMultiRow ? 6.2 : 7.4;
+
+        $exclHeadingTop = 257;
+        $exclCursor = 280;
+        $exclusionPositions = [];
+        foreach ($termsPolicyData['warranty_exclusions'] as $line) {
+            $exclusionPositions[] = ['top' => $exclCursor, 'text' => $line];
+            $linesCount = max(1, (int) ceil(mb_strlen($line) / 100));
+            $exclCursor += $linesCount === 1 ? 17.5 : (10 + $linesCount * 10.5);
+        }
+
+        $payHeadingTop = max(359, round($exclCursor + 8, 1));
+        $payBoxTop = $payHeadingTop + 21;
+        $delHeadingTop = $payHeadingTop + 80;
+        $delCursor = $delHeadingTop + 23;
+        $deliveryPositions = [];
+        foreach ($termsPolicyData['delivery_terms'] as $line) {
+            $deliveryPositions[] = ['top' => $delCursor, 'text' => $line];
+            $linesCount = max(1, (int) ceil(mb_strlen($line) / 102));
+            $delCursor += $linesCount === 1 ? 21 : (10 + $linesCount * 10.5);
+        }
+
+        $poTop = max(550, round($delCursor + 4, 1));
+        $ctaTop = max(672, $poTop + 122);
+        $pay0 = $termsPolicyData['payment_terms'][0];
+        $pay1 = $termsPolicyData['payment_terms'][1];
+    @endphp
+
+    @foreach ($cardRows as $rowIdx => $rowCards)
+        @php $rowTop = 136 + $rowIdx * $rowStepPt; @endphp
+        @foreach ($rowCards as $colIdx => $card)
+            @php
+                $cardLeft = round(30 + $colIdx * ($cardWidthPt + $gapPt), 2);
+                $cardDesc = $isMultiRow ? str_replace('<br>', ' ', $card['desc']) : $card['desc'];
+            @endphp
+            <div class="a bg-orange" style="left:{{ $cardLeft }}pt; top:{{ $rowTop }}pt; width:{{ $cardWidthPt }}pt; height:{{ $barHeightPt }}pt; border-radius:6pt;"></div>
+            <div class="a bg-soft" style="left:{{ $cardLeft }}pt; top:{{ $rowTop + 3 }}pt; width:{{ $cardWidthPt }}pt; height:{{ $boxHeightPt }}pt; border-radius:4pt 4pt 6pt 6pt;"></div>
+            <div class="a b nw" style="left:{{ $cardLeft + 10 }}pt; top:{{ $rowTop + $bigTopOffset }}pt; font-size:{{ $bigSizePt }}pt;">{{ $card['big'] }}</div>
+            <div class="a b orange" style="left:{{ $cardLeft + 10 }}pt; top:{{ $rowTop + $titleTopOffset }}pt; width:{{ $cardWidthPt - 16 }}pt; font-size:{{ $titleSizePt }}pt; line-height:{{ $titleSizePt + 1 }}pt;">{{ $card['title'] }}</div>
+            <div class="a grey" style="left:{{ $cardLeft + 10 }}pt; top:{{ $rowTop + $descTopOffset }}pt; width:{{ $cardWidthPt - 16 }}pt; font-size:{{ $descSizePt }}pt; line-height:{{ $descLinePt }}pt;">{!! $cardDesc !!}</div>
         @endforeach
+    @endforeach
 
-        <div class="a h3 nw" style="top:257pt;">Warranty exclusions</div>
-        <div class="dot" style="top:284.3pt;"></div><div class="li" style="top:280pt;">Breakage of panels or any other equipment is not covered under warranty.</div>
-        <div class="dot" style="top:301.8pt;"></div><div class="li" style="top:297.5pt;">Products damaged, misused, abnormally handled, or not maintained as per the product manual.</div>
-        <div class="dot" style="top:319.3pt;"></div><div class="li" style="top:315pt;">Unauthorised tampering with electrical parts and connections.</div>
-        <div class="dot" style="top:337.3pt;"></div><div class="li" style="top:333pt;">Abnormal environmental conditions such as acid rain, earthquake, heavy wind, rains, etc.</div>
+    <div class="a h3 nw" style="top:{{ $exclHeadingTop }}pt;">Warranty exclusions</div>
+    @foreach ($exclusionPositions as $item)
+        <div class="dot" style="top:{{ $item['top'] + 4.3 }}pt;"></div>
+        <div class="li" style="top:{{ $item['top'] }}pt;">{{ $item['text'] }}</div>
+    @endforeach
 
-        <div class="a h3 nw" style="top:359pt;">Payment terms</div>
-        <div class="a bg-dark" style="left:30pt; top:380pt; width:261pt; height:43.5pt; border-radius:7pt;"></div>
-        <div class="a bg-orange" style="left:304.5pt; top:380pt; width:261pt; height:43.5pt; border-radius:7pt;"></div>
-        <div class="a b orange nw" style="left:45pt; top:393pt; font-size:16.5pt;">10%</div>
-        <div class="a white nw" style="left:98pt; top:399.5pt; font-size:8.6pt;">Advance with purchase order</div>
-        <div class="a b white nw" style="left:320pt; top:393pt; font-size:16.5pt;">90%</div>
-        <div class="a white nw" style="left:373pt; top:399.5pt; font-size:8.6pt;">Before material dispatch</div>
+    <div class="a h3 nw" style="top:{{ $payHeadingTop }}pt;">Payment terms</div>
+    <div class="a bg-dark" style="left:30pt; top:{{ $payBoxTop }}pt; width:261pt; height:43.5pt; border-radius:7pt;"></div>
+    <div class="a bg-orange" style="left:304.5pt; top:{{ $payBoxTop }}pt; width:261pt; height:43.5pt; border-radius:7pt;"></div>
+    <div class="a b orange nw" style="left:45pt; top:{{ $payBoxTop + 13 }}pt; font-size:16.5pt;">{{ $pay0['percentage'] }}</div>
+    <div class="a white" style="left:100pt; top:{{ $payBoxTop + 19.5 }}pt; width:180pt; font-size:8.6pt; line-height:9.5pt;">{{ $pay0['label'] }}</div>
+    <div class="a b white nw" style="left:320pt; top:{{ $payBoxTop + 13 }}pt; font-size:16.5pt;">{{ $pay1['percentage'] }}</div>
+    <div class="a white" style="left:375pt; top:{{ $payBoxTop + 19.5 }}pt; width:180pt; font-size:8.6pt; line-height:9.5pt;">{{ $pay1['label'] }}</div>
 
-        <div class="a h3 nw" style="top:439pt;">Delivery, insurance &amp; validity</div>
-        <div class="dot" style="top:466.3pt;"></div><div class="li" style="top:462pt;">Delivery: normally 90 days from the date of PO, subject to all legal procedures and sanctions from concerned Govt.<br>departments.</div>
-        <div class="dot" style="top:497.3pt;"></div><div class="li" style="top:493pt;">Insurance: after commissioning the plant is handed over to the client, who arranges suitable asset insurance for the PV<br>system.</div>
-        <div class="dot" style="top:528.8pt;"></div><div class="li" style="top:524.5pt;">Validity: this offer remains open for acceptance for 7 days from the date of the offer.</div>
-    @endif
+    <div class="a h3 nw" style="top:{{ $delHeadingTop }}pt;">Delivery, insurance &amp; validity</div>
+    @foreach ($deliveryPositions as $item)
+        <div class="dot" style="top:{{ $item['top'] + 4.3 }}pt;"></div>
+        <div class="li" style="top:{{ $item['top'] }}pt;">{{ $item['text'] }}</div>
+    @endforeach
 
-    <div class="a" style="left:30pt; top:550pt; width:534pt; height:106pt; border:0.75pt solid #e3e6ea;"></div>
-    <div class="a bg-orange" style="left:30pt; top:550pt; width:4pt; height:107.5pt;"></div>
-    <div class="a label grey nw" style="left:51pt; top:566pt;">PURCHASE ORDER IN FAVOUR OF</div>
-    <div class="a b nw" style="left:51pt; top:581pt; font-size:10.5pt;">{{ $companyName }}</div>
-    <div class="a grey" style="left:51pt; top:601pt; width:240pt; font-size:7.1pt; line-height:8.6pt;">{!! $companyAddress !!}</div>
-    <div class="a b nw" style="left:51pt; top:632pt; font-size:7.9pt;">GSTIN: {{ $companyGstin }}</div>
+    <div class="a" style="left:30pt; top:{{ $poTop }}pt; width:534pt; height:106pt; border:0.75pt solid #e3e6ea;"></div>
+    <div class="a bg-orange" style="left:30pt; top:{{ $poTop }}pt; width:4pt; height:107.5pt;"></div>
+    <div class="a label grey nw" style="left:51pt; top:{{ $poTop + 16 }}pt;">PURCHASE ORDER IN FAVOUR OF</div>
+    <div class="a b nw" style="left:51pt; top:{{ $poTop + 31 }}pt; font-size:10.5pt;">{{ $companyName }}</div>
+    <div class="a grey" style="left:51pt; top:{{ $poTop + 51 }}pt; width:240pt; font-size:7.1pt; line-height:8.6pt;">{!! $companyAddress !!}</div>
+    <div class="a b nw" style="left:51pt; top:{{ $poTop + 82 }}pt; font-size:7.9pt;">GSTIN: {{ $companyGstin }}</div>
 
-    <div class="a label grey nw" style="left:304pt; top:566pt;">BANK DETAILS</div>
+    <div class="a label grey nw" style="left:304pt; top:{{ $poTop + 16 }}pt;">BANK DETAILS</div>
     @if (trim($sales_data->holder_name) !== trim($companyName))
-        <div class="a nw grey" style="left:304pt; top:640pt; font-size:7.1pt;">A/c name: {{ $sales_data->holder_name }}</div>
+        <div class="a nw grey" style="left:304pt; top:{{ $poTop + 90 }}pt; font-size:7.1pt;">A/c name: {{ $sales_data->holder_name }}</div>
     @endif
     @foreach (['Bank' => $sales_data->bank_name, 'A/c No.' => $sales_data->account_number,
                'IFSC' => $sales_data->ifsc_number, 'Branch' => $sales_data->branch] as $label => $value)
-        <div class="a grey nw" style="left:304pt; top:{{ 582.5 + $loop->index * 14 }}pt; font-size:8.2pt;">{{ $label }}</div>
-        <div class="a b nw" style="left:356pt; top:{{ 582.5 + $loop->index * 14 }}pt; font-size:8.2pt;">{{ $value }}</div>
+        <div class="a grey nw" style="left:304pt; top:{{ $poTop + 32.5 + $loop->index * 14 }}pt; font-size:8.2pt;">{{ $label }}</div>
+        <div class="a b nw" style="left:356pt; top:{{ $poTop + 32.5 + $loop->index * 14 }}pt; font-size:8.2pt;">{{ $value }}</div>
     @endforeach
 
-    <div class="a bg-dark" style="left:30pt; top:672pt; width:400pt; height:79pt; border-radius:7pt;"></div>
-    <div class="a bg-orange" style="left:408pt; top:672pt; width:157.5pt; height:79pt;"></div>
-    <div class="a b white nw" style="left:48pt; top:689pt; font-size:12.8pt;">Ready to go solar?</div>
-    <div class="a light" style="left:48pt; top:708pt; width:350pt; font-size:7.9pt; line-height:10.6pt;">Call {{ $sales_data->agent_name }} on {{ $sales_data->agent_mobile }}<br>or write to {{ $companyEmail }}</div>
-    <div class="a label white c" style="left:408pt; top:697pt; width:157.5pt;">CALL US</div>
-    <div class="a b white c" style="left:408pt; top:710pt; width:157.5pt; font-size:14.5pt;">{{ $sales_data->agent_mobile }}</div>
+    <div class="a bg-dark" style="left:30pt; top:{{ $ctaTop }}pt; width:400pt; height:79pt; border-radius:7pt;"></div>
+    <div class="a bg-orange" style="left:408pt; top:{{ $ctaTop }}pt; width:157.5pt; height:79pt;"></div>
+    <div class="a b white nw" style="left:48pt; top:{{ $ctaTop + 17 }}pt; font-size:12.8pt;">Ready to go solar?</div>
+    <div class="a light" style="left:48pt; top:{{ $ctaTop + 36 }}pt; width:350pt; font-size:7.9pt; line-height:10.6pt;">Call {{ $contactName }} on {{ $contactMobile }}<br>or write to {{ $companyEmail }}</div>
+    <div class="a label white c" style="left:408pt; top:{{ $ctaTop + 25 }}pt; width:157.5pt;">CALL US</div>
+    <div class="a b white c" style="left:408pt; top:{{ $ctaTop + 38 }}pt; width:157.5pt; font-size:14.5pt;">{{ $contactMobile }}</div>
 
     <div class="a bg-orange" style="left:0; top:802.5pt; width:595.5pt; height:3pt;"></div>
     <div class="a bg-dark" style="left:0; top:805.5pt; width:595.5pt; height:36.5pt;"></div>

@@ -39,6 +39,12 @@ class InveterCompanyController extends Controller
                     $html .= '</td>';
                     return $html;
                 })
+                ->editColumn('warranty_year', function ($row) {
+                    return e($row->warranty_year ?? '');
+                })
+                ->editColumn('description', function ($row) {
+                    return e($row->description ?? '');
+                })
                 ->escapeColumns([])
                 ->make(true);
         } else {
@@ -72,12 +78,15 @@ class InveterCompanyController extends Controller
                     return $query->where('deleted_at', null);
                 }
             })],
+            'warranty_year' => 'required|string|max:255',
+            'description' => 'nullable|string',
         ], [
             'name.required' => 'Enter Name',
-            'name.unique' => 'The name has already been taken'
+            'name.unique' => 'The name has already been taken',
+            'warranty_year.required' => 'Enter Warranty Year',
         ]);
         if ($validator->fails()) {
-            $response = ['status' => false, 'message' => 'The name has already been taken.', 'errors' => $validator->errors()];
+            $response = ['status' => false, 'message' => 'Please input proper data.', 'errors' => $validator->errors()];
             return response()->json($response);
         }
         DB::beginTransaction();
@@ -90,6 +99,8 @@ class InveterCompanyController extends Controller
                 $response = ['data' => route('inveter-company.index'), 'status' => true, 'message' => ' Inveter Company added successfully.'];
             }
             $inveterCompany->name = $request->name;
+            $inveterCompany->warranty_year = trim((string) $request->warranty_year);
+            $inveterCompany->description = $request->filled('description') ? trim((string) $request->description) : null;
             $result = $inveterCompany->save();
             DB::commit();
             if (!is_null($result)) {

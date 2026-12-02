@@ -40,12 +40,18 @@ class PenalCompanyController extends Controller
                     $html .= '</td>';
                     return $html;
                 })
+                ->editColumn('warranty_year', function ($row) {
+                    return e($row->warranty_year ?? '');
+                })
                 ->editColumn('logo', function ($row) {
                     $logo = '';
                     if (!is_null($row->logo)) {
                         $logo .= '<img height="35" width="35" src="' . asset('upload/company/' . $row->logo) . '" class="img-fluid">';
                     }
                     return $logo;
+                })
+                ->editColumn('description', function ($row) {
+                    return e($row->description ?? '');
                 })
                 ->escapeColumns([])
                 ->make(true);
@@ -84,10 +90,13 @@ class PenalCompanyController extends Controller
             //         return $query->where('deleted_at', null);
             //     }
             // })],
-            'name' => $name
+            'name' => $name,
+            'warranty_year' => 'required|string|max:255',
+            'description' => 'nullable|string',
         ], [
             'name.required' => 'Enter Panel company Name',
-            'name.unique' => 'The name has already been taken'
+            'name.unique' => 'The name has already been taken',
+            'warranty_year.required' => 'Enter Warranty Year',
         ]);
 
         if ($validator->fails()) {
@@ -104,6 +113,8 @@ class PenalCompanyController extends Controller
                 $response = ['data' => route('penal-company.index'), 'status' => true, 'message' => ' Panel Company added successfully.'];
             }
             $penalCompany->name = $request->name;
+            $penalCompany->warranty_year = $request->filled('warranty_year') ? trim((string) $request->warranty_year) : null;
+            $penalCompany->description = $request->filled('description') ? trim((string) $request->description) : null;
             if (!empty($request->logo)) {
                 $PhotosDir = 'upload/company/';
                 if (!file_exists($PhotosDir)) {

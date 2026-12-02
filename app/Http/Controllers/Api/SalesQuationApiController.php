@@ -85,9 +85,15 @@ class SalesQuationApiController extends Controller
                     $hist = InveterCompany::whereIn('id', explode(',', $value->inveter_company_id))->get();
                     if ($hist != '') {
                         $inveter_companies_name =  "";
+                $inveter_company = [];
                         foreach ($hist as $ri) {
                             $inveter_companies_name != "" && $inveter_companies_name .= " / ";
                             $inveter_companies_name .= $ri->name;
+                    $inveter_company[] = [
+                        'name' => $ri->name,
+                        'warranty_year' => $ri->warranty_year,
+                        'description' => $ri->description,
+                    ];
                         }
                         $value['inveter_company_name'] = $inveter_companies_name;
                     }
@@ -174,9 +180,15 @@ class SalesQuationApiController extends Controller
                     $hist = InveterCompany::whereIn('id', explode(',', $value->inveter_company_id))->get();
                     if ($hist != '') {
                         $inveter_companies_name =  "";
+                $inveter_company = [];
                         foreach ($hist as $ri) {
                             $inveter_companies_name != "" && $inveter_companies_name .= " / ";
                             $inveter_companies_name .= $ri->name;
+                    $inveter_company[] = [
+                        'name' => $ri->name,
+                        'warranty_year' => $ri->warranty_year,
+                        'description' => $ri->description,
+                    ];
                         }
                         $value['inveter_company_name'] = $inveter_companies_name;
                     }
@@ -657,6 +669,8 @@ class SalesQuationApiController extends Controller
                     $company[] = [
                         'name' => $ri->name,
                         'logo' => $ri->logo,
+                        'warranty_year' => $ri->warranty_year,
+                        'description' => $ri->description,
                     ];
                 }
                 $sales_data->penal_company_id = $penel_companies_name;
@@ -670,11 +684,18 @@ class SalesQuationApiController extends Controller
             $hist = InveterCompany::whereIn('id', explode(',', $sales_data->inveter_company_id))->get();
             if ($hist != '') {
                 $inveter_companies_name =  "";
+                $inveter_company = [];
                 foreach ($hist as $ri) {
                     $inveter_companies_name != "" && $inveter_companies_name .= " / ";
                     $inveter_companies_name .= $ri->name;
+                    $inveter_company[] = [
+                        'name' => $ri->name,
+                        'warranty_year' => $ri->warranty_year,
+                        'description' => $ri->description,
+                    ];
                 }
                 $sales_data->inveter_company_id = $inveter_companies_name;
+                $sales_data['inverter_company'] = array_values($inveter_company);
             }
         }
         // Inveter company name

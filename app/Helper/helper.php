@@ -914,6 +914,130 @@ function getSalesQuatationInveter($inveter_company_id)
     return $inveter_companies_name;
 }
 
+/**
+ * Attach panel and inverter company details (including warranty_year) onto a quotation model.
+ */
+function enrichQuotationCompanies($sales_data): void
+{
+    if (is_null($sales_data)) {
+        return;
+    }
+
+    if ($sales_data->penal_company_id != null) {
+        $hist = PenalCompany::whereIn('id', explode(',', $sales_data->penal_company_id))->get();
+        $company = [];
+        $penel_companies_name = '';
+        foreach ($hist as $ri) {
+            $penel_companies_name != '' && $penel_companies_name .= ' / ';
+            $penel_companies_name .= $ri->name;
+            $company[] = [
+                'name' => $ri->name,
+                'logo' => $ri->logo,
+                'warranty_year' => $ri->warranty_year,
+                'description' => $ri->description,
+            ];
+        }
+        $sales_data->penal_company_id = $penel_companies_name;
+        $sales_data['company'] = array_values($company);
+    }
+
+    if ($sales_data->inveter_company_id != null) {
+        $hist = InveterCompany::whereIn('id', explode(',', $sales_data->inveter_company_id))->get();
+        $inveter_companies_name = '';
+        $inveter_company = [];
+        foreach ($hist as $ri) {
+            $inveter_companies_name != '' && $inveter_companies_name .= ' / ';
+            $inveter_companies_name .= $ri->name;
+            $inveter_company[] = [
+                'name' => $ri->name,
+                'warranty_year' => $ri->warranty_year,
+                'description' => $ri->description,
+            ];
+        }
+        $sales_data->inveter_company_id = $inveter_companies_name;
+        $sales_data['inverter_company'] = array_values($inveter_company);
+    }
+}
+
+/**
+ * Format company warranty year(s) for proposal PDF display with a default fallback.
+ */
+function formatCompanyWarranty($companies, string $defaultNumber, bool $hyphenated = false): string
+{
+    $years = collect($companies ?? [])
+        ->pluck('warranty_year')
+        ->map(fn ($value) => trim((string) $value))
+        ->filter(fn ($value) => $value !== '')
+        ->unique()
+        ->values();
+
+    if ($years->isEmpty()) {
+        return $hyphenated ? "{$defaultNumber}-yr" : "{$defaultNumber} yrs";
+    }
+
+    $numericOnly = $years->every(fn ($value) => preg_match('/^\d+(\.\d+)?$/', $value) === 1);
+
+    if ($numericOnly) {
+        $joined = $years->implode('/');
+
+        return $hyphenated ? "{$joined}-yr" : "{$joined} yrs";
+    }
+
+    return $years->implode(' / ');
+}
+
+/**
+ * Build individual warranty card descriptors for each selected panel and inverter company.
+ */
+function buildProposalWarrantyCards(
+    $sales_data,
+    string $panelDefault,
+    string $panelLabel,
+    string $panelDesc,
+    string $inverterLabel,
+    string $inverterDesc,
+    array $extraCards = []
+): array {
+    $cards = [];
+
+    $appendCompanyCards = function ($companies, string $defaultYear, string $label, string $defaultDesc) use (&$cards): void {
+        $items = collect($companies ?? [])->values();
+        if ($items->isEmpty()) {
+            $cards[] = [
+                'big' => formatCompanyWarranty([], $defaultYear),
+                'title' => $label,
+                'desc' => $defaultDesc,
+            ];
+
+            return;
+        }
+
+        $isMulti = $items->count() > 1;
+        foreach ($items as $company) {
+            $name = trim((string) ($company['name'] ?? ''));
+            $customDesc = trim((string) ($company['description'] ?? ''));
+            $cards[] = [
+                'big' => formatCompanyWarranty([$company], $defaultYear),
+                'title' => $isMulti && $name !== '' ? "{$label} ({$name})" : $label,
+                'desc' => $customDesc !== '' ? nl2br(e($customDesc)) : $defaultDesc,
+            ];
+        }
+    };
+
+    $appendCompanyCards($sales_data->company ?? [], $panelDefault, $panelLabel, $panelDesc);
+    $appendCompanyCards($sales_data->inverter_company ?? [], '10', $inverterLabel, $inverterDesc);
+
+    foreach ($extraCards as $extra) {
+        $cards[] = [
+            'big' => trim((string) ($extra['big'] ?? '')),
+            'title' => trim((string) ($extra['title'] ?? '')),
+            'desc' => nl2br(e(trim((string) ($extra['desc'] ?? '')))),
+        ];
+    }
+
+    return $cards;
+}
+
 function scriptForSalesorder()
 {
     $installation = Installation::get();
