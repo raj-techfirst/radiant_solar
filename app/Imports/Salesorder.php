@@ -49,19 +49,9 @@ class Salesorder implements ToModel, WithHeadingRow
 
                 if ($row['status'] == 'Approved') {
 
-                    $final_amt = (float)$salesMaster->pending_amonut - (float)$row['amount'];
-
-                    $salesMaster->pending_amonut = $final_amt;
-                    if ($final_amt == "0") {
-                        $salesMaster->payment_receveid = "1";
-
-                        if ($salesMaster->feasibility_approved == "1" && $salesMaster->payment_receveid == "1") {
-                            $salesMaster->dispach_pending_list = "1";
-                        }
-
-                        if (!empty($salesMaster->installation_asian_person) && $salesMaster->dispach_pending_list == "1") {
-                            $salesMaster->installation_pending = "1";
-                        } 
+                    syncSalesMasterPaymentStatus($salesMaster, (float) $row['amount'], true);
+                    if ($salesMaster->payment_receveid == "1" && !empty($salesMaster->installation_asian_person) && $salesMaster->dispach_pending_list == "1") {
+                        $salesMaster->installation_pending = "1";
                     }
                     
                     $salesMaster->save();

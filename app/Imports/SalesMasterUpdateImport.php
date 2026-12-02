@@ -28,7 +28,7 @@ class SalesMasterUpdateImport implements ToCollection, WithHeadingRow, WithChunk
         'division_name' => 'Division',
         'sub_division_name' => 'Sub Division',
         'file_type' => 'File Type (C/L)',
-        'register_kw' => 'Proposed PV Capacity (kWp)',
+        'register_kw' => 'PV Capacity (kWp)',
     ];
 
     private const DISTRICT_ALIASES = [

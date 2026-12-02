@@ -139,6 +139,14 @@ class SalesMaster extends Model
             $query->whereIn('sales_masters.id', $matchingIds ?: [0]);
         }
 
+        $paymentReceivedMin = str_replace(',', '', trim((string) ($filters['payment_received_min'] ?? '')));
+        if ($paymentReceivedMin !== '' && is_numeric($paymentReceivedMin)) {
+            $query->whereRaw(
+                "(CAST(COALESCE(NULLIF(TRIM(sales_masters.total_amount), ''), '0') AS DECIMAL(15,2)) - CAST(COALESCE(NULLIF(TRIM(sales_masters.pending_amonut), ''), '0') AS DECIMAL(15,2))) >= ?",
+                [(float) $paymentReceivedMin]
+            );
+        }
+
         return $query;
     }
 }

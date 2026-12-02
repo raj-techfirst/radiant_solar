@@ -1,5 +1,46 @@
 @extends('layouts.app')
 @section('title', 'Dashboard')
+@section('css')
+<style>
+    .loan-status-table thead tr.loan-header-group th {
+        background-color: #f3f2f7;
+        color: #5e5873;
+        padding: 0.65rem 0.75rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        border-bottom: 1px solid #ebe9f1;
+        white-space: nowrap;
+    }
+
+    .loan-status-table thead tr.loan-header-group th.loan-group-jansamarth {
+        color: var(--mainColor, #EF7F1B);
+        background-color: var(--mainBg, #fcf6f2);
+        border-bottom: 2px solid var(--mainColor, #EF7F1B);
+    }
+
+    .loan-status-table thead tr.loan-header-group th.loan-group-other {
+        color: #0097a7;
+        background-color: rgba(0, 207, 232, 0.10);
+        border-bottom: 2px solid #00cfe8;
+    }
+
+    .loan-status-table thead tr.loan-header-sub th {
+        background-color: #f8f7fb;
+        color: #6e6b7b;
+        padding: 0.45rem 0.75rem;
+        font-size: 0.73rem;
+        font-weight: 600;
+        border-bottom: 1px solid #ebe9f1;
+        white-space: nowrap;
+    }
+
+
+    .loan-status-table tbody td {
+        padding: 0.45rem 0.75rem;
+    }
+</style>
+@endsection
 @section('content')
     <link rel="stylesheet" href="{{ asset('app-assets/vendors/apex-charts/apex-charts.css') }}" />
     <div class="content-wrapper container-xxl p-0 dashboard">
@@ -358,14 +399,14 @@
                                     <h4 class="card-title">Loan Status</h4>
                                 </div>
                                 <div class="card-body p-0 table-responsive-custom">
-                                    <table class="table table-hover">
+                                    <table class="table table-hover loan-status-table mb-0">
                                         <thead>
-                                            <tr>
-                                                <th rowspan="2">Loan Status</th>
-                                                <th colspan="2" class="text-center">Jansamarth</th>
-                                                <th colspan="2" class="text-center">Other Finance</th>
+                                            <tr class="loan-header-group">
+                                                <th rowspan="2" class="align-middle">Loan Status</th>
+                                                <th colspan="2" class="text-center loan-group-jansamarth">Jansamarth</th>
+                                                <th colspan="2" class="text-center loan-group-other">Other Finance</th>
                                             </tr>
-                                            <tr>
+                                            <tr class="loan-header-sub">
                                                 <th class="text-center">Files</th>
                                                 <th class="text-end">KW</th>
                                                 <th class="text-center">Files</th>

@@ -194,6 +194,11 @@
                                     @endforeach
                                 </select>
                             </div>
+                            <div class="col-md-3">
+                                <label class="form-label mb-50" for="advance_payment_received_min">Payment Received (&gt;=)</label>
+                                <input type="number" step="any" min="0" class="form-control" id="advance_payment_received_min"
+                                    placeholder="Enter Amount">
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer justify-content-between">
@@ -718,7 +723,8 @@
             'sub_division_id',
             'from_date',
             'to_date',
-            'portal_status'
+            'portal_status',
+            'payment_received_min'
         ];
 
         function getAdvanceFilterCount() {
@@ -753,7 +759,8 @@
                 sub_division_id: $('#advance_sub_division').val() || '',
                 from_date: $('#advance_from_date').val() || '',
                 to_date: $('#advance_to_date').val() || '',
-                portal_status: $('#advance_portal_status').val() || ''
+                portal_status: $('#advance_portal_status').val() || '',
+                payment_received_min: $.trim($('#advance_payment_received_min').val() || '')
             };
 
             return advanceFilters;
@@ -769,6 +776,7 @@
             $('#advance_from_date').val(advanceFilters.from_date || '');
             $('#advance_to_date').val(advanceFilters.to_date || '');
             $('#advance_portal_status').val(advanceFilters.portal_status || '').trigger('change');
+            $('#advance_payment_received_min').val(advanceFilters.payment_received_min || '');
         }
 
         function clearAdvanceFilterFields() {
@@ -781,6 +789,7 @@
             $('#advance_from_date').val('');
             $('#advance_to_date').val('');
             $('#advance_portal_status').val('').trigger('change');
+            $('#advance_payment_received_min').val('');
         }
 
         function advanceFilterSelects() {

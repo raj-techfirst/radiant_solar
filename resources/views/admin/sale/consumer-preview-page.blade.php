@@ -143,7 +143,7 @@
     @else
         <div class="row mt-1">
             <div class="col-12">
-                <div class="alert alert-secondary mb-0">No preview generated yet. Upload an Excel file to see results.</div>
+                <div class="alert alert-secondary mb-0 p-1">No preview generated yet. Upload an Excel file to see results.</div>
             </div>
         </div>
     @endif

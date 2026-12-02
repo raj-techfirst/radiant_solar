@@ -315,12 +315,8 @@ class PaymetCollectionController extends Controller
             if ($paymetCollection->status == '1') {
                 $sales_master_id = $paymetCollection->sales_master_id;
                 $salesMaster = SalesMaster::where('id', $sales_master_id)->first();
-                $rec_amt = ($paymetCollection->amount != "") ? $paymetCollection->amount : 0;
-                $final_amt = $salesMaster->pending_amonut + $rec_amt;
-                $salesMaster->pending_amonut = $final_amt;
-                if ($final_amt != "0") {
-                    $salesMaster->payment_receveid = "0";
-                }
+                $rec_amt = is_numeric($paymetCollection->amount) ? (float) $paymetCollection->amount : 0.0;
+                syncSalesMasterPaymentStatus($salesMaster, $rec_amt, false);
                 $salesMaster->save();
             }
             $paymetCollection->delete();
@@ -354,15 +350,8 @@ class PaymetCollectionController extends Controller
                 $paymetCollection->status = 1;
                 $paymetCollection->remarks = $request->remarks;
                 $salesMaster = SalesMaster::where('id', $sales_master_id)->first();
-                $rec_amt = ($paymetCollection->amount != "") ? $paymetCollection->amount : 0;
-                $final_amt = $salesMaster->pending_amonut - $rec_amt;
-                $salesMaster->pending_amonut = $final_amt;
-                if ($final_amt == 0) {
-                    $salesMaster->payment_receveid = "1";
-                }
-                if ($salesMaster->feasibility_approved == "1" && $salesMaster->payment_receveid == "1") {
-                    $salesMaster->dispach_pending_list = "1";
-                }
+                $rec_amt = is_numeric($paymetCollection->amount) ? (float) $paymetCollection->amount : 0.0;
+                syncSalesMasterPaymentStatus($salesMaster, $rec_amt, true);
                 $salesMaster->save();
             } else if ($request->status == 1 && $paymetCollection->status == 1) {
                 $paymetCollection->status = 1;
@@ -370,12 +359,8 @@ class PaymetCollectionController extends Controller
             } else if ($paymetCollection->status == 1 && ($request->status == 0 || $request->status == 2 || $request->status == 3)) {
                 $paymetCollection->status = $request->status;
                 $salesMaster = SalesMaster::where('id', $sales_master_id)->first();
-                $rec_amt = ($paymetCollection->amount != "") ? $paymetCollection->amount : 0;
-                $final_amt = $salesMaster->pending_amonut + $rec_amt;
-                $salesMaster->pending_amonut = $final_amt;
-                if ($final_amt != "0") {
-                    $salesMaster->payment_receveid = "0";
-                }
+                $rec_amt = is_numeric($paymetCollection->amount) ? (float) $paymetCollection->amount : 0.0;
+                syncSalesMasterPaymentStatus($salesMaster, $rec_amt, false);
                 $salesMaster->save();
             } else if (($paymetCollection->status == 0 || $paymetCollection->status == 2 || $paymetCollection->status == 3) && ($request->status == 0 || $request->status == 2 || $request->status == 3)) {
                 $paymetCollection->status = $request->status;

@@ -1038,6 +1038,27 @@ function buildProposalWarrantyCards(
     return $cards;
 }
 
+/**
+ * Apply or revert a payment amount on a SalesMaster and update payment/dispatch statuses.
+ */
+function syncSalesMasterPaymentStatus(SalesMaster $salesMaster, float $amount, bool $isApproval = true): void
+{
+    $pendingAmt = is_numeric($salesMaster->pending_amonut) ? (float) $salesMaster->pending_amonut : 0.0;
+    $finalAmt = round($isApproval ? ($pendingAmt - $amount) : ($pendingAmt + $amount), 2);
+    $salesMaster->pending_amonut = $finalAmt;
+
+    if ($isApproval) {
+        if ($finalAmt <= 0) {
+            $salesMaster->payment_receveid = '1';
+        }
+        if ($salesMaster->feasibility_approved == '1' && $salesMaster->payment_receveid == '1') {
+            $salesMaster->dispach_pending_list = '1';
+        }
+    } elseif ($finalAmt > 0) {
+        $salesMaster->payment_receveid = '0';
+    }
+}
+
 function scriptForSalesorder()
 {
     $installation = Installation::get();
