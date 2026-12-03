@@ -1828,7 +1828,8 @@ class SalesMasterController extends Controller
                 ->filter(function ($salesMaster, $number) use ($excelNumberSet) {
                     return ! isset($excelNumberSet[$number])
                         && (int) ($salesMaster->hold_query ?? 0) !== 1
-                        && (int) ($salesMaster->file_cancel_order ?? 0) !== 1;
+                        && (int) ($salesMaster->file_cancel_order ?? 0) !== 1
+                        && strtolower(trim((string) ($salesMaster->consumer_type ?? ''))) === 'resident';
                 })
                 ->map(function ($salesMaster) {
                     return [

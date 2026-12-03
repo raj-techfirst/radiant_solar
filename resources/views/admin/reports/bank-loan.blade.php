@@ -82,6 +82,8 @@
                             <th>Approved Amount</th>
                             <th>Disbursement Amount</th>
                             <th>Pending Amount</th>
+                            <th>Agent</th>
+                            <th>Status</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -154,6 +156,8 @@
                 { data: 'approved_amount', name: 'approved_amount' },
                 { data: 'disbursed_amount', name: 'disbursed_amount' },
                 { data: 'loan_pending_amount', name: 'loan_pending_amount' },
+                { data: 'agent_name', name: 'agentsalesperson.name' },
+                { data: 'application_pending', name: 'application_pending' },
             ],
             initComplete: function(settings, json) {
                 var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));

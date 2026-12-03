@@ -810,8 +810,8 @@
                         </div>
                     </td>
                     <td class="right" style="width: 120pt;">
-                        <div class="caps muted">Valid for</div>
-                        <div class="prep-name orange">{{ $validDays }} days</div>
+                        <div class="caps muted">Ref: </div>
+                        <div class="prep-name orange">{{ $ref }}</div>
                     </td>
                 </tr>
             </table>

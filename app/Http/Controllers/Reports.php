@@ -1538,6 +1538,14 @@ class Reports extends Controller
                 ->addColumn('loan_pending_amount', function ($row) {
                     return number_format(BankLoanExport::pendingAmount($row), 2);
                 })
+                ->addColumn('agent_name', function ($row) {
+                    return $row->agentsalesperson->name ?? '-';
+                })
+                ->addColumn('application_pending', function ($row) {
+                    return '<span class="badge badge-light-secondary">' . toGetSalesMasterLastStatus($row->id) . '</span>
+                    <a data-id="' . $row->id . '" href="javascript:void(0)" class="status-view avatar bg-light-warning p-50 m-0" data-bs-toggle="tooltip" data-placement="left" title="View"><i class="fa fa-stack-exchange"></i></a>';
+                })
+                ->escapeColumns([])
                 ->make(true);
         }
 
