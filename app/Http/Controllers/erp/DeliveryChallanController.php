@@ -36,7 +36,7 @@ class DeliveryChallanController extends Controller
     {
         $this->middleware('permission:delivery-challan-list', ['only' => ['index']]);
         $this->middleware('permission:delivery-challan-create', ['only' => ['create', 'store']]);
-        $this->middleware('permission:delivery-challan-edit', ['only' => ['edit']]);
+        $this->middleware('permission:delivery-challan-edit', ['only' => ['edit', 'update', 'deliveryChallanRemove', 'importSerialNumber', 'importSerialNumberStore', 'importSerialNumberShow']]);
         $this->middleware('permission:delivery-challan-delete', ['only' => ['destroy']]);
     }
 
@@ -152,9 +152,11 @@ class DeliveryChallanController extends Controller
             'warehouse_id' => 'required',
             'installer_id' => 'required_if:issue_type,installer',
             'project_id' => 'required_if:issue_type,project',
-            'warehouse_id_from' => 'required_if:issue_type,warehouse',
+            'warehouse_id_from' => 'required_if:issue_type,warehouse|different:warehouse_id',
             'quotations_id' => 'required_if:issue_type,trading',
             'invoice' => 'required|array|min:1',
+            'invoice.*.type' => 'required|in:Item,ItemGroup',
+            'invoice.*.quantity' => 'required|numeric|gt:0',
         ], [
             'issue_type.required' => 'Select Issue Type.',
             'issue_type.in' => 'Select Issue Type.',
@@ -162,9 +164,15 @@ class DeliveryChallanController extends Controller
             'installer_id.required_if' => 'Select Installer.',
             'project_id.required_if' => 'Select Project.',
             'warehouse_id_from.required_if' => 'Select Destination Warehouse.',
+            'warehouse_id_from.different' => 'Source and destination warehouse must be different.',
             'quotations_id.required_if' => 'Select Quotation.',
             'invoice.required' => 'Please add at least one item.',
             'invoice.min' => 'Please add at least one item.',
+            'invoice.*.type.required' => 'Select item type.',
+            'invoice.*.type.in' => 'Select valid item type.',
+            'invoice.*.quantity.required' => 'Please enter quantity.',
+            'invoice.*.quantity.numeric' => 'Quantity must be numeric.',
+            'invoice.*.quantity.gt' => 'Quantity must be greater than zero.',
         ]);
 
         if ($validator->fails()) {
@@ -252,9 +260,9 @@ class DeliveryChallanController extends Controller
                     // Revert source warehouse stock (use OLD warehouse from cloned DC)
                     $rOldWarehouseId = $oldDeliveryChallan->warehouse_id;
                     if ($rMeta->item_group_id == 0) {
-                        $rOutStock = WarehouseStock::where([['warehous_id', $rOldWarehouseId], ['item_id', $rMeta->item_id]])->first();
+                        $rOutStock = WarehouseStock::where([['warehous_id', $rOldWarehouseId], ['item_id', $rMeta->item_id]])->lockForUpdate()->first();
                     } else {
-                        $rOutStock = WarehouseStock::where([['warehous_id', $rOldWarehouseId], ['item_group_id', $rMeta->item_group_id]])->first();
+                        $rOutStock = WarehouseStock::where([['warehous_id', $rOldWarehouseId], ['item_group_id', $rMeta->item_group_id]])->lockForUpdate()->first();
                     }
                     if ($rOutStock) {
                         $rOutStock->quantity += $rMeta->quantity;
@@ -270,6 +278,9 @@ class DeliveryChallanController extends Controller
                         $rSrcLog->type = 'Credit';
                         $rSrcLog->remark = 'Edit time remove Delivery Challan line ' . $qry->challan_number;
                         $rSrcLog->save();
+                    } else {
+                        DB::rollback();
+                        return response()->json(array('status_code' => 403, 'message' => 'Source warehouse stock not found.'));
                     }
 
                     // Revert destination using OLD issue_type
@@ -277,25 +288,30 @@ class DeliveryChallanController extends Controller
                         $rCheckStock = null;
                         if ($oldDeliveryChallan->issue_type == "project") {
                             if ($rMeta->item_group_id == 0) {
-                                $rCheckStock = ProjectWiseStock::where([['sales_master_id', $oldDeliveryChallan->sales_master_id], ['item_id', $rMeta->item_id]])->first();
+                                $rCheckStock = ProjectWiseStock::where([['sales_master_id', $oldDeliveryChallan->sales_master_id], ['item_id', $rMeta->item_id]])->lockForUpdate()->first();
                             } else {
-                                $rCheckStock = ProjectWiseStock::where([['sales_master_id', $oldDeliveryChallan->sales_master_id], ['item_group_id', $rMeta->item_group_id]])->first();
+                                $rCheckStock = ProjectWiseStock::where([['sales_master_id', $oldDeliveryChallan->sales_master_id], ['item_group_id', $rMeta->item_group_id]])->lockForUpdate()->first();
                             }
                         } else if ($oldDeliveryChallan->issue_type == "installer") {
                             if ($rMeta->item_group_id == 0) {
-                                $rCheckStock = ProjectWiseStock::where([['installer_id', $oldDeliveryChallan->installer_id], ['item_id', $rMeta->item_id]])->first();
+                                $rCheckStock = ProjectWiseStock::where([['installer_id', $oldDeliveryChallan->installer_id], ['item_id', $rMeta->item_id]])->lockForUpdate()->first();
                             } else {
-                                $rCheckStock = ProjectWiseStock::where([['installer_id', $oldDeliveryChallan->installer_id], ['item_group_id', $rMeta->item_group_id]])->first();
+                                $rCheckStock = ProjectWiseStock::where([['installer_id', $oldDeliveryChallan->installer_id], ['item_group_id', $rMeta->item_group_id]])->lockForUpdate()->first();
                             }
                         } else if ($oldDeliveryChallan->issue_type == "warehouse") {
                             if ($rMeta->item_group_id == 0) {
-                                $rCheckStock = WarehouseStock::where([['warehous_id', $oldDeliveryChallan->warehouse_from_id], ['item_id', $rMeta->item_id]])->first();
+                                $rCheckStock = WarehouseStock::where([['warehous_id', $oldDeliveryChallan->warehouse_from_id], ['item_id', $rMeta->item_id]])->lockForUpdate()->first();
                             } else {
-                                $rCheckStock = WarehouseStock::where([['warehous_id', $oldDeliveryChallan->warehouse_from_id], ['item_group_id', $rMeta->item_group_id]])->first();
+                                $rCheckStock = WarehouseStock::where([['warehous_id', $oldDeliveryChallan->warehouse_from_id], ['item_group_id', $rMeta->item_group_id]])->lockForUpdate()->first();
                             }
                         }
 
                         if ($rCheckStock) {
+                            if ($rCheckStock->quantity < $rMeta->quantity) {
+                                DB::rollback();
+                                return response()->json(array('status_code' => 403, 'message' => 'Destination stock is insufficient to reverse this delivery challan.'));
+                            }
+
                             $rCheckStock->quantity -= $rMeta->quantity;
                             $rCheckStock->save();
 
@@ -319,6 +335,9 @@ class DeliveryChallanController extends Controller
                                 $rDestLog->remark = 'Edit time remove Delivery Challan line ' . $qry->challan_number;
                                 $rDestLog->save();
                             }
+                        } else {
+                            DB::rollback();
+                            return response()->json(array('status_code' => 403, 'message' => 'Destination stock not found.'));
                         }
                     }
 
@@ -329,9 +348,14 @@ class DeliveryChallanController extends Controller
             $savedAny = false;
             if (isset($request->invoice)) {
                 foreach ($request->invoice as $key => $value) {
-                    $quantity = $value['quantity'];
-                    if ($quantity != 0) {
+                    $quantity = (float) $value['quantity'];
+                    if ($quantity > 0) {
                         $unit_id = $product_id = $item_group_id = 0;
+
+                        if (empty($value['item_id']) && empty($value['item_group_id'])) {
+                            DB::rollback();
+                            return response()->json(array('status_code' => 403, 'message' => 'Please select item.'));
+                        }
 
                         // Determine New Item details
                         if (!empty($value['item_id']) || !empty($value['item_group_id'])) {
@@ -346,7 +370,14 @@ class DeliveryChallanController extends Controller
 
                         // Handle Stock Reversal if Update
                         if (!empty($value['delivery_challan_meta_id']) && $oldDeliveryChallan) {
-                            $meta = DeliveryChallanMeta::where('id', $value['delivery_challan_meta_id'])->first();
+                            $meta = DeliveryChallanMeta::where('delivery_challan_id', $qry->id)
+                                ->where('id', $value['delivery_challan_meta_id'])
+                                ->lockForUpdate()
+                                ->first();
+                            if (is_null($meta)) {
+                                DB::rollback();
+                                return response()->json(array('status_code' => 403, 'message' => 'Invalid delivery challan item.'));
+                            }
 
                             // Free serial numbers if the item on this line changed
                             if (($meta->item_id != $product_id) || ($meta->item_group_id != $item_group_id)) {
@@ -366,9 +397,9 @@ class DeliveryChallanController extends Controller
                             // 1. Revert Old Source Stock (Warehouse)
                             $oldWarehouseId = $oldDeliveryChallan->warehouse_id;
                             if ($meta->item_group_id == 0) {
-                                $oldOutStock = WarehouseStock::where([['warehous_id', $oldWarehouseId], ['item_id', $meta->item_id]])->first();
+                                $oldOutStock = WarehouseStock::where([['warehous_id', $oldWarehouseId], ['item_id', $meta->item_id]])->lockForUpdate()->first();
                             } else {
-                                $oldOutStock = WarehouseStock::where([['warehous_id', $oldWarehouseId], ['item_group_id', $meta->item_group_id]])->first();
+                                $oldOutStock = WarehouseStock::where([['warehous_id', $oldWarehouseId], ['item_group_id', $meta->item_group_id]])->lockForUpdate()->first();
                             }
 
                             if ($oldOutStock) {
@@ -385,6 +416,9 @@ class DeliveryChallanController extends Controller
                                 $debitStockR->type = 'Credit'; // Reversal is Credit
                                 $debitStockR->remark = 'Edit time reverse Delivery Challan ' . $qry->challan_number . ' ' . $request->remark;
                                 $debitStockR->save();
+                            } else {
+                                DB::rollback();
+                                return response()->json(array('status_code' => 403, 'message' => 'Source warehouse stock not found.'));
                             }
 
                             // 2. Revert Old Destination Stock (Project/Warehouse/Installer)
@@ -392,21 +426,26 @@ class DeliveryChallanController extends Controller
                                 // Find Old Check Stock
                                 if ($oldDeliveryChallan->issue_type == "project") {
                                     if ($meta->item_group_id == 0) {
-                                        $oldCheckStock = ProjectWiseStock::where([['sales_master_id', $oldDeliveryChallan->sales_master_id], ['item_id', $meta->item_id]])->first();
+                                        $oldCheckStock = ProjectWiseStock::where([['sales_master_id', $oldDeliveryChallan->sales_master_id], ['item_id', $meta->item_id]])->lockForUpdate()->first();
                                     } else {
-                                        $oldCheckStock = ProjectWiseStock::where([['sales_master_id', $oldDeliveryChallan->sales_master_id], ['item_group_id', $meta->item_group_id]])->first();
+                                        $oldCheckStock = ProjectWiseStock::where([['sales_master_id', $oldDeliveryChallan->sales_master_id], ['item_group_id', $meta->item_group_id]])->lockForUpdate()->first();
                                     }
                                 } else if ($oldDeliveryChallan->issue_type == "installer") {
                                     if ($meta->item_group_id == 0) {
-                                        $oldCheckStock = ProjectWiseStock::where([['installer_id', $oldDeliveryChallan->installer_id], ['item_id', $meta->item_id]])->first();
+                                        $oldCheckStock = ProjectWiseStock::where([['installer_id', $oldDeliveryChallan->installer_id], ['item_id', $meta->item_id]])->lockForUpdate()->first();
                                     } else {
-                                        $oldCheckStock = ProjectWiseStock::where([['installer_id', $oldDeliveryChallan->installer_id], ['item_group_id', $meta->item_group_id]])->first();
+                                        $oldCheckStock = ProjectWiseStock::where([['installer_id', $oldDeliveryChallan->installer_id], ['item_group_id', $meta->item_group_id]])->lockForUpdate()->first();
                                     }
                                 } else {
                                     $oldCheckStock = null; // Trading
                                 }
 
                                 if ($oldCheckStock) {
+                                    if ($oldCheckStock->quantity < $meta->quantity) {
+                                        DB::rollback();
+                                        return response()->json(array('status_code' => 403, 'message' => 'Destination stock is insufficient to reverse this delivery challan.'));
+                                    }
+
                                     $oldCheckStock->quantity -= $meta->quantity;
                                     $oldCheckStock->save();
 
@@ -417,17 +456,25 @@ class DeliveryChallanController extends Controller
                                     $stockTransactionR->type = 'Debit'; // Reversal is Debit
                                     $stockTransactionR->remark = 'Edit time reverse Delivery Challan ' . $qry->challan_number . ' ' . $request->remark;
                                     $stockTransactionR->save();
+                                } else if ($oldDeliveryChallan->issue_type != "trading") {
+                                    DB::rollback();
+                                    return response()->json(array('status_code' => 403, 'message' => 'Destination stock not found.'));
                                 }
                             } else {
                                 // Warehouse to Warehouse Reversal
                                 $oldWarehouseFromId = $oldDeliveryChallan->warehouse_from_id;
                                 if ($meta->item_group_id == 0) {
-                                    $oldCheckStock = WarehouseStock::where([['warehous_id', $oldWarehouseFromId], ['item_id', $meta->item_id]])->first();
+                                    $oldCheckStock = WarehouseStock::where([['warehous_id', $oldWarehouseFromId], ['item_id', $meta->item_id]])->lockForUpdate()->first();
                                 } else {
-                                    $oldCheckStock = WarehouseStock::where([['warehous_id', $oldWarehouseFromId], ['item_group_id', $meta->item_group_id]])->first();
+                                    $oldCheckStock = WarehouseStock::where([['warehous_id', $oldWarehouseFromId], ['item_group_id', $meta->item_group_id]])->lockForUpdate()->first();
                                 }
 
                                 if ($oldCheckStock) {
+                                    if ($oldCheckStock->quantity < $meta->quantity) {
+                                        DB::rollback();
+                                        return response()->json(array('status_code' => 403, 'message' => 'Destination stock is insufficient to reverse this delivery challan.'));
+                                    }
+
                                     $oldCheckStock->quantity -= $meta->quantity;
                                     $oldCheckStock->save();
 
@@ -441,6 +488,9 @@ class DeliveryChallanController extends Controller
                                     $stockTransactionR->type = 'Debit'; // Reversal of dest credit is Debit
                                     $stockTransactionR->remark = 'Edit time reverse Delivery Challan ' . $qry->challan_number . ' ' . $request->remark;
                                     $stockTransactionR->save();
+                                } else {
+                                    DB::rollback();
+                                    return response()->json(array('status_code' => 403, 'message' => 'Destination stock not found.'));
                                 }
                             }
                         } else {
@@ -453,27 +503,27 @@ class DeliveryChallanController extends Controller
                         if ($value['type'] == "Item") {
                             $gst = Product::where('id', $value['item_id'])->first()->gst_rate;
 
-                            $outStock = WarehouseStock::where([['warehous_id', $request->warehouse_id], ['item_id', $value['item_id']]])->first();
+                            $outStock = WarehouseStock::where([['warehous_id', $request->warehouse_id], ['item_id', $value['item_id']]])->lockForUpdate()->first();
 
                             if ($request->issue_type == "project") {
-                                $checkStock = ProjectWiseStock::where([['sales_master_id', $request->project_id], ['item_id', $value['item_id']]])->first();
+                                $checkStock = ProjectWiseStock::where([['sales_master_id', $request->project_id], ['item_id', $value['item_id']]])->lockForUpdate()->first();
                             } else if ($request->issue_type == "warehouse") {
-                                $checkStock = WarehouseStock::where([['warehous_id', $request->warehouse_id_from], ['item_id', $value['item_id']]])->first();
+                                $checkStock = WarehouseStock::where([['warehous_id', $request->warehouse_id_from], ['item_id', $value['item_id']]])->lockForUpdate()->first();
                             } else {
-                                $checkStock = ProjectWiseStock::where([['installer_id', $request->installer_id], ['item_id', $value['item_id']]])->first();
+                                $checkStock = ProjectWiseStock::where([['installer_id', $request->installer_id], ['item_id', $value['item_id']]])->lockForUpdate()->first();
                             }
 
                         } else {
                             $gst = ItemGroup::where('id', $value['item_group_id'])->first()->gst_rate;
 
-                            $outStock = WarehouseStock::where([['warehous_id', $request->warehouse_id], ['item_group_id', $value['item_group_id']]])->first();
+                            $outStock = WarehouseStock::where([['warehous_id', $request->warehouse_id], ['item_group_id', $value['item_group_id']]])->lockForUpdate()->first();
 
                             if ($request->issue_type == "project") {
-                                $checkStock = ProjectWiseStock::where([['sales_master_id', $request->project_id], ['item_group_id', $value['item_group_id']]])->first();
+                                $checkStock = ProjectWiseStock::where([['sales_master_id', $request->project_id], ['item_group_id', $value['item_group_id']]])->lockForUpdate()->first();
                             } else if ($request->issue_type == "warehouse") {
-                                $checkStock = WarehouseStock::where([['warehous_id', $request->warehouse_id_from], ['item_group_id', $value['item_group_id']]])->first();
+                                $checkStock = WarehouseStock::where([['warehous_id', $request->warehouse_id_from], ['item_group_id', $value['item_group_id']]])->lockForUpdate()->first();
                             } else {
-                                $checkStock = ProjectWiseStock::where([['installer_id', $request->installer_id], ['item_group_id', $value['item_group_id']]])->first();
+                                $checkStock = ProjectWiseStock::where([['installer_id', $request->installer_id], ['item_group_id', $value['item_group_id']]])->lockForUpdate()->first();
                             }
                         }
 
@@ -674,7 +724,7 @@ class DeliveryChallanController extends Controller
     {
         DB::beginTransaction();
         try {
-            $query = DeliveryChallan::with('delivery_challan_meta')->where('id', $id)->first();
+            $query = DeliveryChallan::with('delivery_challan_meta')->where('id', $id)->lockForUpdate()->first();
             if (!is_null($query)) {
                 $new_year_id = $query->year_id;
                 if (count($query->delivery_challan_meta) > 0) {
@@ -692,23 +742,23 @@ class DeliveryChallanController extends Controller
                         }
 
                         if ($item->item_id != 0) {
-                            $findStock = WarehouseStock::where([['warehous_id', $query->warehouse_id], ['item_id', $item->item_id]])->first();
+                            $findStock = WarehouseStock::where([['warehous_id', $query->warehouse_id], ['item_id', $item->item_id]])->lockForUpdate()->first();
                         } else {
-                            $findStock = WarehouseStock::where([['warehous_id', $query->warehouse_id], ['item_group_id', $item->item_group_id]])->first();
+                            $findStock = WarehouseStock::where([['warehous_id', $query->warehouse_id], ['item_group_id', $item->item_group_id]])->lockForUpdate()->first();
                         }
                         if (!is_null($findStock)) {
                             if ($query->issue_type != "trading") {
                                 if ($query->issue_type == "project") {
                                     if ($item->item_id != 0) {
-                                        $checkStock = ProjectWiseStock::where([['sales_master_id', $query->sales_master_id], ['item_id', $item->item_id]])->first();
+                                        $checkStock = ProjectWiseStock::where([['sales_master_id', $query->sales_master_id], ['item_id', $item->item_id]])->lockForUpdate()->first();
                                     } else {
-                                        $checkStock = ProjectWiseStock::where([['sales_master_id', $query->sales_master_id], ['item_group_id', $item->item_group_id]])->first();
+                                        $checkStock = ProjectWiseStock::where([['sales_master_id', $query->sales_master_id], ['item_group_id', $item->item_group_id]])->lockForUpdate()->first();
                                     }
                                 } else if ($query->issue_type == "installer") {
                                     if ($item->item_id != 0) {
-                                        $checkStock = ProjectWiseStock::where([['installer_id', $query->installer_id], ['item_id', $item->item_id]])->first();
+                                        $checkStock = ProjectWiseStock::where([['installer_id', $query->installer_id], ['item_id', $item->item_id]])->lockForUpdate()->first();
                                     } else {
-                                        $checkStock = ProjectWiseStock::where([['installer_id', $query->installer_id], ['item_group_id', $item->item_group_id]])->first();
+                                        $checkStock = ProjectWiseStock::where([['installer_id', $query->installer_id], ['item_group_id', $item->item_group_id]])->lockForUpdate()->first();
                                     }
                                 } else {
                                     // Warehouse Transfer? Usually creates ProjectWiseStock? No, WarehouseStock.
@@ -717,9 +767,9 @@ class DeliveryChallanController extends Controller
                                     // Let's stick to existing pattern but fix the ID lookup.
                                     // Actually, for warehouse transfer, destination is another warehouse.
                                     if ($item->item_id != 0) {
-                                        $checkStock = WarehouseStock::where([['warehous_id', $query->warehouse_from_id], ['item_id', $item->item_id]])->first();
+                                        $checkStock = WarehouseStock::where([['warehous_id', $query->warehouse_from_id], ['item_id', $item->item_id]])->lockForUpdate()->first();
                                     } else {
-                                        $checkStock = WarehouseStock::where([['warehous_id', $query->warehouse_from_id], ['item_group_id', $item->item_group_id]])->first();
+                                        $checkStock = WarehouseStock::where([['warehous_id', $query->warehouse_from_id], ['item_group_id', $item->item_group_id]])->lockForUpdate()->first();
                                     }
                                 }
 
@@ -764,56 +814,12 @@ class DeliveryChallanController extends Controller
                                         $stockTransactionW->save();
                                         $item->delete();
                                     } else {
-                                        // For now, force delete even if insufficient? Or fail?
-                                        // The original code had an else block that did the same thing but without rolling back.
-                                        $checkStock->quantity -= $item->quantity; // Allow negative?
-                                        $checkStock->save();
-
-                                        // LOGGING as above...
-                                        // Use same logic as successful case
-                                        if ($query->issue_type == "warehouse") {
-                                            $stockTransactionP = new WarehouseStockHistory();
-                                            $stockTransactionP->year_id = $new_year_id;
-                                            $stockTransactionP->purchase_direct_meta_id = 0;
-                                            $stockTransactionP->delivery_challan_meta_id = $item->id;
-                                            $stockTransactionP->stock_type = 'Delivery Challan Delete';
-                                            $stockTransactionP->warehous_stock_id = $checkStock->id;
-                                            $stockTransactionP->quantity = $item->quantity;
-                                            $stockTransactionP->type = 'Debit';
-                                            $stockTransactionP->remark = 'Delivery Challan deleted - stock reversed';
-                                            $stockTransactionP->save();
-                                        } else {
-                                            $stockTransactionP = new ProjectWiseStockHistory();
-                                            $stockTransactionP->delivery_challan_meta_id = $item->id;
-                                            $stockTransactionP->project_wise_stock_id = $checkStock->id;
-                                            $stockTransactionP->quantity = $item->quantity;
-                                            $stockTransactionP->type = 'Debit';
-                                            $stockTransactionP->remark = 'Delivery Challan deleted - stock reversed';
-                                            $stockTransactionP->save();
-                                        }
-
-                                        $findStock->quantity += $item->quantity;
-                                        $findStock->save();
-
-                                        $stockTransactionW = new WarehouseStockHistory();
-                                        $stockTransactionW->year_id = $new_year_id;
-                                        $stockTransactionW->purchase_direct_meta_id = 0;
-                                        $stockTransactionW->delivery_challan_meta_id = $item->id;
-                                        $stockTransactionW->stock_type = 'Delivery Challan Delete';
-                                        $stockTransactionW->warehous_stock_id = $findStock->id;
-                                        $stockTransactionW->quantity = $item->quantity;
-                                        $stockTransactionW->type = 'Credit';
-                                        $stockTransactionW->remark = 'Delivery Challan deleted - stock reversed';
-                                        $stockTransactionW->save();
-                                        $item->delete();
+                                        DB::rollback();
+                                        return response()->json(['status_code' => 403, 'message' => 'Destination stock is insufficient to reverse this delivery challan.']);
                                     }
                                 } else {
-                                    // DB::rollback();
-                                    // return response()->json(['status_code' => 403, 'message' => 'Project Wise Stock Not Found.']);
-                                    // If stock not found, just revert source?
-                                    $findStock->quantity += $item->quantity;
-                                    $findStock->save();
-                                    $item->delete();
+                                    DB::rollback();
+                                    return response()->json(['status_code' => 403, 'message' => 'Destination stock not found.']);
                                 }
                             } else {
                                 // Trading
@@ -833,8 +839,8 @@ class DeliveryChallanController extends Controller
                                 $item->delete();
                             }
                         } else {
-                            // Source stock not found
-                            $item->delete();
+                            DB::rollback();
+                            return response()->json(['status_code' => 403, 'message' => 'Source warehouse stock not found.']);
                         }
                     }
                     if ($query->issue_type == "trading" && !empty($query->quotations_id)) {
@@ -863,18 +869,35 @@ class DeliveryChallanController extends Controller
 
     public function deliveryChallanRemove(Request $request)
     {
+        $validator = Validator::make($request->all(), [
+            'id' => 'required|integer',
+            'delivery_challan_id' => 'required|integer',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['status_code' => 403, 'message' => 'Invalid delivery challan item.']);
+        }
+
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            $query = DeliveryChallanMeta::with('delivery_challan')->where('id', $request->id)->first();
+            $query = DeliveryChallanMeta::with('delivery_challan')
+                ->where('delivery_challan_id', $request->delivery_challan_id)
+                ->where('id', $request->id)
+                ->lockForUpdate()
+                ->first();
             if (!is_null($query)) {
                 $challan = $query->delivery_challan;
-                $new_year_id = $query->year_id;
+                $new_year_id = $query->year_id ?: $challan->year_id;
 
-                // 1. Revert Source Stock (Warehouse)
+                if ($query->quantity <= 0) {
+                    \Illuminate\Support\Facades\DB::rollback();
+                    return response()->json(['status_code' => 403, 'message' => 'Invalid delivery challan quantity.']);
+                }
+
                 if ($query->item_id != 0) {
-                    $findStock = WarehouseStock::where([['warehous_id', $challan->warehouse_id], ['item_id', $query->item_id]])->first();
+                    $findStock = WarehouseStock::where([['warehous_id', $challan->warehouse_id], ['item_id', $query->item_id]])->lockForUpdate()->first();
                 } else {
-                    $findStock = WarehouseStock::where([['warehous_id', $challan->warehouse_id], ['item_group_id', $query->item_group_id]])->first();
+                    $findStock = WarehouseStock::where([['warehous_id', $challan->warehouse_id], ['item_group_id', $query->item_group_id]])->lockForUpdate()->first();
                 }
 
                 if (!is_null($findStock)) {
@@ -883,26 +906,29 @@ class DeliveryChallanController extends Controller
                     if ($challan->issue_type != "trading") {
                         if ($challan->issue_type == "project") {
                             if ($query->item_id != 0) {
-                                $checkStock = ProjectWiseStock::where([['sales_master_id', $challan->sales_master_id], ['item_id', $query->item_id]])->first();
+                                $checkStock = ProjectWiseStock::where([['sales_master_id', $challan->sales_master_id], ['item_id', $query->item_id]])->lockForUpdate()->first();
                             } else {
-                                $checkStock = ProjectWiseStock::where([['sales_master_id', $challan->sales_master_id], ['item_group_id', $query->item_group_id]])->first();
+                                $checkStock = ProjectWiseStock::where([['sales_master_id', $challan->sales_master_id], ['item_group_id', $query->item_group_id]])->lockForUpdate()->first();
                             }
                         } else if ($challan->issue_type == "installer") {
                             if ($query->item_id != 0) {
-                                $checkStock = ProjectWiseStock::where([['installer_id', $challan->installer_id], ['item_id', $query->item_id]])->first();
+                                $checkStock = ProjectWiseStock::where([['installer_id', $challan->installer_id], ['item_id', $query->item_id]])->lockForUpdate()->first();
                             } else {
-                                $checkStock = ProjectWiseStock::where([['installer_id', $challan->installer_id], ['item_group_id', $query->item_group_id]])->first();
+                                $checkStock = ProjectWiseStock::where([['installer_id', $challan->installer_id], ['item_group_id', $query->item_group_id]])->lockForUpdate()->first();
                             }
                         } else if ($challan->issue_type == "warehouse") {
                             if ($query->item_id != 0) {
-                                $checkStock = WarehouseStock::where([['warehous_id', $challan->warehouse_from_id], ['item_id', $query->item_id]])->first();
+                                $checkStock = WarehouseStock::where([['warehous_id', $challan->warehouse_from_id], ['item_id', $query->item_id]])->lockForUpdate()->first();
                             } else {
-                                $checkStock = WarehouseStock::where([['warehous_id', $challan->warehouse_from_id], ['item_group_id', $query->item_group_id]])->first();
+                                $checkStock = WarehouseStock::where([['warehous_id', $challan->warehouse_from_id], ['item_group_id', $query->item_group_id]])->lockForUpdate()->first();
                             }
                         }
 
                         if (!is_null($checkStock)) {
-                            // Revert Dest
+                            if ($query->quantity > $checkStock->quantity) {
+                                \Illuminate\Support\Facades\DB::rollback();
+                                return response()->json(['status_code' => 403, 'message' => 'Destination stock is insufficient to reverse this delivery challan.']);
+                            }
                             $checkStock->quantity -= $query->quantity;
                             $checkStock->save();
 
@@ -969,6 +995,7 @@ class DeliveryChallanController extends Controller
                     return response()->json(['status_code' => 403, 'message' => 'Warehouse stock not found.']);
                 }
             } else {
+                \Illuminate\Support\Facades\DB::rollback();
                 return response()->json(['status_code' => 403, 'message' => 'Delivery Challan item not available.']);
             }
         } catch (\Exception $e) {

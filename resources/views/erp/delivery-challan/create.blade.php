@@ -535,6 +535,7 @@
                                 url: "{{route('delivery-challan-remove')}}",
                                 data: {
                                     'id': id,
+                                    'delivery_challan_id': $('#id').val(),
                                     'warehouse_id': warehouse_id,
                                     'warehouse_from_id': warehouse_from_id,
                                     'project_id': project_id,

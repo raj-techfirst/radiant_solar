@@ -110,6 +110,7 @@ Route::post('confirm-password', [ForgetPasswordController::class, 'confirmPasswo
 
 Route::group(['middleware' => ['auth']], function () {
     Route::get('home', [HomeController::class, 'index'])->name('home');
+    Route::get('home/panel-stock-summary', [HomeController::class, 'panelStockSummary'])->name('home.panel-stock-summary');
     Route::get('change/lang', [HomeController::class, 'language'])->name('language');
     Route::get('soft/lang', [HomeController::class, 'softChange'])->name('soft');
     Route::get('year/lang', [HomeController::class, 'yearChange'])->name('years');

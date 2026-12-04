@@ -567,6 +567,49 @@
 
                 </div>
 
+                <!-- Panel Stock Summary -->
+                <div class="row">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header border-bottom p-1">
+                                <h4 class="card-title mb-0 p-1">Panel Stock Summary</h4>
+                                <form method="GET" action="{{ route('home') }}" id="panelStockFilterForm" class="w-100 mt-50">
+                                    <div class="row g-1 align-items-end">
+                                        <div class="col-12 col-md-5 col-lg-5 m-0">
+                                            <label class="form-label" for="panel_id">Panel</label>
+                                            <select class="form-select select2" name="panel_id" id="panel_id">
+                                                <option value="">-- Select --</option>
+                                                @foreach (($panelOptions ?? collect()) as $panel)
+                                                    <option value="{{ $panel['id'] }}" {{ (string) ($panelId ?? '') === (string) $panel['id'] ? 'selected' : '' }}>{{ $panel['label'] }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="col-12 col-md-3 col-lg-2 m-0">
+                                            <label class="form-label" for="panel_start_date">From Date</label>
+                                            <input type="text" class="form-control" name="start_date" id="panel_start_date" value="{{ $startDate ?? '' }}" placeholder="dd-mm-yyyy">
+                                        </div>
+                                        <div class="col-12 col-md-3 col-lg-2 m-0">
+                                            <label class="form-label" for="panel_end_date">To Date</label>
+                                            <input type="text" class="form-control" name="end_date" id="panel_end_date" value="{{ $endDate ?? '' }}" placeholder="dd-mm-yyyy">
+                                        </div>
+                                        <div class="col-12 col-md-1 col-lg-3">
+                                            <button class="btn btn-gradient-primary btn-sm" type="submit" data-bs-toggle="tooltip" data-placement="top" title="Click to Filter">
+                                                <i data-feather='search'></i>
+                                            </button>
+                                            <a href="{{ route('home') }}" id="panelStockReset" class="btn btn-gradient-danger btn-sm ms-50" data-bs-toggle="tooltip" data-placement="top" title=" Click to Reset Filter">
+                                                <i data-feather='x'></i>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                            <div class="card-body p-0 table-responsive-custom" id="panelStockSummaryContainer">
+                                @include('erp.dashboard.panel-stock-summary')
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Stock Alert Panel -->
                 <div class="row">
                     <div class="col-12">
@@ -638,6 +681,53 @@
         }
 
         @if (session()->get('soft') == 'erp')
+            if (window.feather) {
+                feather.replace({ width: 14, height: 14 });
+            }
+            if ($.fn.select2) {
+                $('#panel_id').select2();
+            }
+            if (typeof flatpickr !== 'undefined') {
+                flatpickr('#panel_start_date', { dateFormat: 'Y-m-d', altInput: true, altFormat: 'd-m-Y' });
+                flatpickr('#panel_end_date', { dateFormat: 'Y-m-d', altInput: true, altFormat: 'd-m-Y' });
+            }
+
+            $(document).on('submit', '#panelStockFilterForm', function(e) {
+                e.preventDefault();
+                var form = $(this);
+                var btn = form.find('button[type="submit"]');
+                $.ajax({
+                    url: "{{ route('home.panel-stock-summary') }}",
+                    type: 'GET',
+                    data: form.serialize(),
+                    beforeSend: function() {
+                        btn.prop('disabled', true);
+                    },
+                    success: function(response) {
+                        $('#panelStockSummaryContainer').html(response.html);
+                        if (window.feather) {
+                            feather.replace({ width: 14, height: 14 });
+                        }
+                    },
+                    error: function() {
+                        toastr.error('Failed to load panel stock summary.', 'Error');
+                    },
+                    complete: function() {
+                        btn.prop('disabled', false);
+                    }
+                });
+            });
+
+            $(document).on('click', '#panelStockReset', function(e) {
+                e.preventDefault();
+                $('#panel_id').val('').trigger('change');
+                $('#panel_start_date').val('');
+                $('#panel_end_date').val('');
+                if ($('#panel_start_date')[0]._flatpickr) { $('#panel_start_date')[0]._flatpickr.clear(); }
+                if ($('#panel_end_date')[0]._flatpickr) { $('#panel_end_date')[0]._flatpickr.clear(); }
+                $('#panelStockFilterForm').trigger('submit');
+            });
+
             var colors = ['#9AD3DA', '#00A8A8', '#03444A', '#F59E0B'];
 
             var options = {

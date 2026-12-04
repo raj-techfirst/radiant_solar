@@ -81,7 +81,11 @@
                                         </tr>
                                     </thead>
                                     <tbody data-repeater-list="invoice" class="sub_data">
-
+                                        @if(isset($data))
+                                        @foreach($data->delivery_challan_return_meta as $item)
+                                        @include('erp.delivery-challan-return.render', ['warehouseStock' => $warehouseStock, 'warehouseStockItemGroup' => $warehouseStockItemGroup, 'item' => $item])
+                                        @endforeach
+                                        @endif
                                     </tbody>
                                     <tfoot>
                                         <tr>
@@ -444,6 +448,20 @@
             $(this).parent().parent().parent().find('.type-item').addClass('d-none');
         }
     });
+
+    @if(isset($data))
+    $('#table_col').removeClass('d-none');
+    $('.product_id, .item_group_id').select2({
+        placeholder: "--Select--",
+        allowClear: true,
+        width: "100%",
+        selectOnClose: true,
+    });
+    $('.sub_data tr').each(function(index) {
+        $(this).find('.sr_no').text(index + 1);
+    });
+    clone();
+    @endif
 
     $("input[name='issue_type']").change(function() {
         var issue_type = $("input[name='issue_type']:checked").val();

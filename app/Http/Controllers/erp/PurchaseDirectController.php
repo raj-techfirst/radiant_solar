@@ -16,7 +16,6 @@ use App\Models\erp\WarehouseStock;
 use App\Models\erp\WarehouseStockHistory;
 use App\Models\ItemGroup;
 use App\Models\SalesMaster;
-use App\Models\Year;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +33,7 @@ class PurchaseDirectController extends Controller
         $this->middleware('permission:purchase-direct-create', ['only' => ['create', 'store']]);
         $this->middleware('permission:purchase-direct-edit', ['only' => ['edit']]);
         $this->middleware('permission:purchase-direct-delete', ['only' => ['destroy']]);
+        $this->middleware('permission:purchase-direct-edit|purchase-direct-delete', ['only' => ['deletePurchaseDirectMeta']]);
     }
 
     public function index()
@@ -143,6 +143,10 @@ class PurchaseDirectController extends Controller
 
             $toalAmount = 0;
             foreach ($request->invoice as $key => $value) {
+                $quantity = $value['quantity'];
+                $price = $value['price'];
+                $total = ($price * $quantity);
+                $toalAmount += $total;
                 $unit_id = $product_id = $item_group_id = 0;
                 if (!empty($value['item_id']) || !empty($value['item_group_id'])) {
                     if ($value['type'] == "Item") {
@@ -157,17 +161,14 @@ class PurchaseDirectController extends Controller
                 }
                 if (isset($value['purchase_direct_meta_id']) && !is_null($value['purchase_direct_meta_id'])) {
                     $purchaseMeta = PurchaseDirectMeta::where('id', $value['purchase_direct_meta_id'])->first();
+                    $this->validateSerialDependency($purchaseMeta, $value['type'], $item_group_id, $quantity);
+                    $sameStock = $this->canReverseStock($purchaseMeta->type, $old_warehouse_id, $purchaseMeta->item_id, $purchaseMeta->item_group_id, $purchaseMeta->quantity, $value['type'], $request->warehouse_id, $product_id, $item_group_id, $quantity);
                     $remark = 'Edit time Goods Receipt from ' . $qry->supplier->name . ', ' . $qry->grn_number;
-                    $this->stockManage($value['type'], $old_warehouse_id, $purchaseMeta->item_id, $purchaseMeta->item_group_id, $purchaseMeta->quantity, $unit_id, $purchaseMeta->id, 0, 'Goods Receipt', $remark, 'Debit');
+                    $this->stockManage($purchaseMeta->type, $old_warehouse_id, $purchaseMeta->item_id, $purchaseMeta->item_group_id, $purchaseMeta->quantity, $purchaseMeta->unit_id, $purchaseMeta->id, 0, 'Goods Receipt Edit', $remark, 'Debit', $purchaseMeta->price, $purchaseMeta->total, $purchaseMeta->gst_tax, $purchaseMeta->gst_amount, $purchaseMeta->year_id, $sameStock);
                 } else {
                     $purchaseMeta = new PurchaseDirectMeta();
                     $purchaseMeta->year_id = $new_year_id;
                 }
-
-                $quantity = $value['quantity'];
-                $price = $value['price'];
-                $total = ($price * $quantity);
-                $toalAmount += $total;
 
                 $purchaseMeta->purchase_direct_id = $qry->id;
                 $purchaseMeta->type = $value['type'];
@@ -187,7 +188,7 @@ class PurchaseDirectController extends Controller
                 $stock_type = 'Goods Receipt';
                 $remark = 'Add Goods Receipt from ' . $qry->supplier->name . ', ' . $request->remark;
 
-                $this->stockManage($value['type'], $request->warehouse_id, $product_id, $item_group_id, $quantity, $unit_id, $purchase_direct_meta_id, 0, $stock_type, $remark, 'Credit', $price, $total, $value['gst'], $value['gst_amt']);
+                $this->stockManage($value['type'], $request->warehouse_id, $product_id, $item_group_id, $quantity, $unit_id, $purchase_direct_meta_id, 0, $stock_type, $remark, 'Credit', $price, $total, $value['gst'], $value['gst_amt'], $new_year_id);
             }
 
             $result = PurchaseDirect::where('id', $qry->id)->update(['total_amount' => $toalAmount]);
@@ -200,6 +201,9 @@ class PurchaseDirectController extends Controller
             }
         } catch (\Exception $e) {
             DB::rollback();
+            if ((int) $e->getCode() === 403) {
+                return response()->json(array('status_code' => 403, 'message' => $e->getMessage()));
+            }
             return response()->json(array('status_code' => 500, 'message' => 'Something went wrong. Please try again.'));
         }
     }
@@ -255,96 +259,157 @@ class PurchaseDirectController extends Controller
 
     public function destroy($id)
     {
+        DB::beginTransaction();
         try {
             $query = PurchaseDirect::with('purchase_direct_meta')->where('id', $id)->first();
-            $new_year_id = $query->year_id;
-            if (!is_null($query)) {
-                foreach ($query->purchase_direct_meta as $item) {
-                    $checkStock = WarehouseStock::where([['warehous_id', $query->warehous_id], ['item_id', $item->item_id]])->first();
-                    if ($query->quantity <= $checkStock->quantity) {
-                        $checkStock->quantity -= $item->quantity;
-                        $checkStock->save();
-                        $stockTransactionEdit = new WarehouseStockHistory();
-                        $stockTransactionEdit->year_id = $new_year_id;
-                        $stockTransactionEdit->warehous_stock_id = $checkStock->id;
-                        $stockTransactionEdit->quantity = $item->quantity;
-                        $stockTransactionEdit->type = 'Debit';
-                        $stockTransactionEdit->remark = 'Delete Goods Receipt';
-                        $stockTransactionEdit->save();
-                        $item->delete();
-                    } else {
-                        return response()->json(['status_code' => 403, 'message' => 'Insufficient stock.']);
-                    }
-                }
-                $query->delete();
-                return response()->json(['status_code' => 200, 'message' => 'Deleted successfully.']);
-            } else {
+            if (is_null($query)) {
+                DB::rollBack();
                 return response()->json(['status_code' => 403, 'message' => 'Goods Receipt not available.']);
             }
+            foreach ($query->purchase_direct_meta as $item) {
+                $this->removePurchaseMeta($item, $query->warehous_id, 'Delete Goods Receipt');
+            }
+            $query->delete();
+            DB::commit();
+            return response()->json(['status_code' => 200, 'message' => 'Deleted successfully.']);
         } catch (\Exception $e) {
+            DB::rollBack();
+            if ((int) $e->getCode() === 403) {
+                return response()->json(['status_code' => 403, 'message' => $e->getMessage()]);
+            }
             return response()->json(['status_code' => 500, 'message' => 'Something went wrong. Please try again.']);
         }
     }
 
     public function deletePurchaseDirectMeta(Request $request)
     {
+        DB::beginTransaction();
         try {
             $query = PurchaseDirectMeta::where('id', $request->id)->first();
-            $new_year_id = $query->year_id;
-            if (!is_null($query)) {
-                $parentPurchase = PurchaseDirect::where('id', $query->purchase_direct_id)->first();
-                $actual_warehouse_id = $parentPurchase->warehous_id;
-                if ($query->type == "Item") {
-                    $checkStock = WarehouseStock::where([['warehous_id', $actual_warehouse_id], ['item_id', $query->item_id]])->first();
-                } else {
-                    $checkStock = WarehouseStock::where([['warehous_id', $actual_warehouse_id], ['item_group_id', $query->item_group_id]])->first();
-                }
-                if ($query->quantity <= $checkStock->quantity) {
-                    $checkStock->quantity -= $query->quantity;
-                    $checkStock->save();
-                    $stockTransactionEdit = new WarehouseStockHistory();
-                    $stockTransactionEdit->year_id = $new_year_id;
-                    $stockTransactionEdit->purchase_direct_meta_id = $request->id;
-                    $stockTransactionEdit->delivery_challan_meta_id = 0;
-                    $stockTransactionEdit->stock_type = 'Delete';
-
-                    $stockTransactionEdit->warehous_stock_id = $checkStock->id;
-                    $stockTransactionEdit->quantity = $query->quantity;
-                    $stockTransactionEdit->type = 'Debit';
-                    $stockTransactionEdit->remark = 'Edit time remove Goods Receipt';
-                    $stockTransactionEdit->save();
-
-                    $query->delete();
-                    return response()->json(['status_code' => 200, 'message' => 'Deleted successfully.']);
-                } else {
-                    return response()->json(['status_code' => 403, 'message' => 'Insufficient stock.']);
-                }
-            } else {
+            if (is_null($query)) {
+                DB::rollBack();
                 return response()->json(['status_code' => 403, 'message' => 'Goods Receipt items not available.']);
             }
+            $parentPurchase = PurchaseDirect::where('id', $query->purchase_direct_id)->first();
+            if (is_null($parentPurchase)) {
+                DB::rollBack();
+                return response()->json(['status_code' => 403, 'message' => 'Goods Receipt not available.']);
+            }
+            $this->removePurchaseMeta($query, $parentPurchase->warehous_id, 'Edit time remove Goods Receipt');
+            DB::commit();
+            return response()->json(['status_code' => 200, 'message' => 'Deleted successfully.']);
         } catch (\Exception $e) {
+            DB::rollBack();
+            if ((int) $e->getCode() === 403) {
+                return response()->json(['status_code' => 403, 'message' => $e->getMessage()]);
+            }
             return response()->json(['status_code' => 500, 'message' => 'Something went wrong. Please try again.']);
         }
     }
 
-    public function stockManage($itemType = "Item", $warehouse_id = 0, $item_id = 0, $item_group_id = 0, $quantity = 0, $unit_id = 0, $purchase_direct_meta_id = 0, $delivery_challan_meta_id = 0, $stock_type = 'Goods Receipt', $remark = '', $oprationType = 'Credit', $price = 0, $total = 0, $gst_tax = 0, $gst_amount = 0)
+    private function getWarehouseStock($itemType, $warehouseId, $itemId, $itemGroupId)
     {
-        if ($itemType == "Item") {
-            $checkStock = WarehouseStock::where([['warehous_id', $warehouse_id], ['item_id', $item_id]])->first();
+        if ($itemType == 'Item') {
+            return WarehouseStock::where([['warehous_id', $warehouseId], ['item_id', $itemId]])->first();
         }
-        if ($itemType == "ItemGroup") {
-            $checkStock = WarehouseStock::where([['warehous_id', $warehouse_id], ['item_group_id', $item_group_id]])->first();
+        if ($itemType == 'ItemGroup') {
+            return WarehouseStock::where([['warehous_id', $warehouseId], ['item_group_id', $itemGroupId]])->first();
         }
+        return null;
+    }
+
+    private function canReverseStock($oldType, $oldWarehouseId, $oldItemId, $oldGroupId, $oldQty, $newType, $newWarehouseId, $newItemId, $newGroupId, $newQty)
+    {
+        $oldStock = $this->getWarehouseStock($oldType, $oldWarehouseId, $oldItemId, $oldGroupId);
+        if (is_null($oldStock)) {
+            throw new \Exception('Insufficient stock.', 403);
+        }
+        $sameStock = $oldWarehouseId == $newWarehouseId && $oldType == $newType && $oldItemId == $newItemId && $oldGroupId == $newGroupId;
+        $finalQty = (float) $oldStock->quantity - (float) $oldQty + ($sameStock ? (float) $newQty : 0);
+        if ($finalQty < -0.00001) {
+            throw new \Exception('Insufficient stock.', 403);
+        }
+        return $sameStock;
+    }
+
+    private function validateSerialDependency(PurchaseDirectMeta $meta, $type, $itemGroupId, $quantity)
+    {
+        if ($meta->type != 'ItemGroup') {
+            return;
+        }
+        $serials = SerialNumber::where('purchase_direct_meta_id', $meta->id)->whereNull('deleted_at');
+        $serialCount = (clone $serials)->count();
+        if ($serialCount == 0) {
+            return;
+        }
+        if ($type != 'ItemGroup' || (int) $meta->item_group_id !== (int) $itemGroupId) {
+            throw new \Exception('Serial numbers are uploaded; panel cannot be changed.', 403);
+        }
+        if ($serialCount > (float) $quantity) {
+            throw new \Exception('Quantity cannot be less than uploaded serial numbers.', 403);
+        }
+    }
+
+    private function deleteMetaSerials(PurchaseDirectMeta $meta)
+    {
+        if ($meta->type != 'ItemGroup') {
+            return;
+        }
+        $serials = SerialNumber::where('purchase_direct_meta_id', $meta->id)->whereNull('deleted_at');
+        if ((clone $serials)->where('status', '!=', 'available')->exists()) {
+            throw new \Exception('Serial numbers are already used; Goods Receipt cannot be deleted.', 403);
+        }
+        $serials->delete();
+    }
+
+    private function removePurchaseMeta(PurchaseDirectMeta $meta, $warehouseId, $remark)
+    {
+        $stock = $this->getWarehouseStock($meta->type, $warehouseId, $meta->item_id, $meta->item_group_id);
+        if (is_null($stock) || (float) $stock->quantity < (float) $meta->quantity) {
+            throw new \Exception('Insufficient stock.', 403);
+        }
+        $this->deleteMetaSerials($meta);
+
+        $stock->quantity = (float) $stock->quantity - (float) $meta->quantity;
+        $stock->save();
+
+        $history = new WarehouseStockHistory();
+        $history->warehous_stock_id = $stock->id;
+        $history->purchase_direct_meta_id = $meta->id;
+        $history->delivery_challan_meta_id = 0;
+        $history->stock_type = 'Delete';
+        $history->quantity = $meta->quantity;
+        $history->price = $meta->price;
+        $history->gst_tax = $meta->gst_tax;
+        $history->gst_amount = $meta->gst_amount;
+        $history->total = $meta->total;
+        $history->year_id = $meta->year_id;
+        $history->type = 'Debit';
+        $history->remark = $remark;
+        $history->save();
+
+        $meta->delete();
+    }
+
+    public function stockManage($itemType = "Item", $warehouse_id = 0, $item_id = 0, $item_group_id = 0, $quantity = 0, $unit_id = 0, $purchase_direct_meta_id = 0, $delivery_challan_meta_id = 0, $stock_type = 'Goods Receipt', $remark = '', $oprationType = 'Credit', $price = 0, $total = 0, $gst_tax = 0, $gst_amount = 0, $year_id = null, $allowNegative = false)
+    {
+        $year_id = $year_id ?: getSelectedYear();
+        $checkStock = $this->getWarehouseStock($itemType, $warehouse_id, $item_id, $item_group_id);
         if (!is_null($checkStock)) {
-            $warehouseStock = $checkStock;
-            if ($oprationType == 'Debit') {
-                $warehouseStock->quantity = $checkStock->quantity - $quantity;
-            } else {
-                $warehouseStock->quantity = $checkStock->quantity + $quantity;
+            if ($oprationType == 'Debit' && !$allowNegative && (float) $checkStock->quantity < (float) $quantity) {
+                throw new \Exception('Insufficient stock.', 403);
             }
+            $warehouseStock = $checkStock;
+            $warehouseStock->quantity = $oprationType == 'Debit'
+                ? (float) $checkStock->quantity - (float) $quantity
+                : (float) $checkStock->quantity + (float) $quantity;
         } else {
+            if ($oprationType == 'Debit' && !$allowNegative) {
+                throw new \Exception('Insufficient stock.', 403);
+            }
             $warehouseStock = new WarehouseStock();
-            $warehouseStock->quantity = $quantity;
+            $warehouseStock->quantity = $oprationType == 'Debit' ? -(float) $quantity : (float) $quantity;
+            $warehouseStock->year_id = $year_id;
         }
         $warehouseStock->warehous_id = $warehouse_id;
         $warehouseStock->type = $itemType;
@@ -359,13 +424,11 @@ class PurchaseDirectController extends Controller
         $stockTransaction->stock_type = $stock_type;
         $stockTransaction->warehous_stock_id = $warehouseStock->id;
         $stockTransaction->quantity = $quantity;
-
         $stockTransaction->price = $price;
         $stockTransaction->total = $total;
         $stockTransaction->gst_tax = $gst_tax;
         $stockTransaction->gst_amount = $gst_amount;
-        $stockTransaction->year_id = Year::select('id')->where('is_default', '1')->first()->id;
-
+        $stockTransaction->year_id = $year_id;
         $stockTransaction->type = $oprationType;
         $stockTransaction->remark = $remark;
         $stockTransaction->save();

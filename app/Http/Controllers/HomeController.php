@@ -500,9 +500,170 @@ class HomeController extends Controller
                     'total_stock_items' => $total_stock_items,
                     'low_stock_items' => $low_stock_items
                 ];
-                return view('home', compact('data', 'lowStockDetails'));
+
+                $panelId = $request->input('panel_id');
+                $startDate = $request->input('start_date');
+                $endDate = $request->input('end_date');
+                $panelStockSummary = $this->panelStockSummaryData($request);
+
+                $panelOptions = DB::table('item_groups')
+                    ->join('penal_companies', 'penal_companies.id', '=', 'item_groups.panel_company_id')
+                    ->join('penal_watts', 'penal_watts.id', '=', 'item_groups.panel_watt_id')
+                    ->where('item_groups.group_type', 'panel')
+                    ->whereNull('item_groups.deleted_at')
+                    ->select('item_groups.id', 'penal_companies.name as company', 'item_groups.p_type', 'penal_watts.name as watt')
+                    ->orderBy('penal_companies.name')
+                    ->orderBy('item_groups.p_type')
+                    ->orderByRaw('CAST(penal_watts.name AS DECIMAL(10,2))')
+                    ->get()
+                    ->map(function ($row) {
+                        return [
+                            'id' => $row->id,
+                            'label' => $row->company . ' (' . $row->p_type . ') (' . rtrim(rtrim(number_format((float) $row->watt, 2), '0'), '.') . 'W)',
+                        ];
+                    });
+
+                return view('home', compact('data', 'lowStockDetails', 'panelStockSummary', 'panelOptions', 'panelId', 'startDate', 'endDate'));
             }
         }
+    }
+
+    private function panelStockSummaryData(Request $request)
+    {
+        $panelId = $request->input('panel_id');
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+        $hasDateFilter = !empty($startDate) || !empty($endDate);
+
+        $receiptSub = DB::table('purchase_direct_metas')
+            ->join('purchase_directs', 'purchase_directs.id', '=', 'purchase_direct_metas.purchase_direct_id')
+            ->whereNull('purchase_direct_metas.deleted_at')
+            ->whereNull('purchase_directs.deleted_at')
+            ->when(!empty($startDate), function ($q) use ($startDate) {
+                $q->whereDate('purchase_directs.date', '>=', $startDate);
+            })
+            ->when(!empty($endDate), function ($q) use ($endDate) {
+                $q->whereDate('purchase_directs.date', '<=', $endDate);
+            })
+            ->groupBy('purchase_direct_metas.item_group_id')
+            ->selectRaw('purchase_direct_metas.item_group_id, SUM(purchase_direct_metas.quantity) as receipt_qty');
+
+        $issueSub = DB::table('delivery_challan_metas')
+            ->join('delivery_challans', 'delivery_challans.id', '=', 'delivery_challan_metas.delivery_challan_id')
+            ->whereNull('delivery_challan_metas.deleted_at')
+            ->whereNull('delivery_challans.deleted_at')
+            ->when(!empty($startDate), function ($q) use ($startDate) {
+                $q->whereDate('delivery_challans.challan_date', '>=', $startDate);
+            })
+            ->when(!empty($endDate), function ($q) use ($endDate) {
+                $q->whereDate('delivery_challans.challan_date', '<=', $endDate);
+            })
+            ->groupBy('delivery_challan_metas.item_group_id')
+            ->selectRaw('delivery_challan_metas.item_group_id, SUM(delivery_challan_metas.quantity) as issue_qty');
+
+        $returnSub = DB::table('delivery_challan_return_metas')
+            ->join('delivery_challan_returns', 'delivery_challan_returns.id', '=', 'delivery_challan_return_metas.delivery_challan_return_id')
+            ->whereNull('delivery_challan_return_metas.deleted_at')
+            ->whereNull('delivery_challan_returns.deleted_at')
+            ->when(!empty($startDate), function ($q) use ($startDate) {
+                $q->whereDate('delivery_challan_returns.challan_date', '>=', $startDate);
+            })
+            ->when(!empty($endDate), function ($q) use ($endDate) {
+                $q->whereDate('delivery_challan_returns.challan_date', '<=', $endDate);
+            })
+            ->groupBy('delivery_challan_return_metas.item_group_id')
+            ->selectRaw('delivery_challan_return_metas.item_group_id, SUM(delivery_challan_return_metas.quantity) as return_qty');
+
+        $adjustmentSub = DB::table('warehouse_stock_adjustments')
+            ->whereNull('warehouse_stock_adjustments.deleted_at')
+            ->where('warehouse_stock_adjustments.type', 'ItemGroup')
+            ->when(!empty($startDate), function ($q) use ($startDate) {
+                $q->whereDate('warehouse_stock_adjustments.created_at', '>=', $startDate);
+            })
+            ->when(!empty($endDate), function ($q) use ($endDate) {
+                $q->whereDate('warehouse_stock_adjustments.created_at', '<=', $endDate);
+            })
+            ->groupBy('warehouse_stock_adjustments.item_group_id')
+            ->selectRaw('warehouse_stock_adjustments.item_group_id, SUM(warehouse_stock_adjustments.real_stock - warehouse_stock_adjustments.current_stock) as adjustment_qty');
+
+        $stockSub = DB::table('warehouse_stocks')
+            ->whereNull('warehouse_stocks.deleted_at')
+            ->groupBy('warehouse_stocks.item_group_id')
+            ->selectRaw('warehouse_stocks.item_group_id, SUM(warehouse_stocks.quantity) as stock_qty');
+
+        return DB::table('item_groups')
+            ->join('penal_companies', 'penal_companies.id', '=', 'item_groups.panel_company_id')
+            ->join('penal_watts', 'penal_watts.id', '=', 'item_groups.panel_watt_id')
+            ->leftJoinSub($receiptSub, 'r', function ($join) {
+                $join->on('r.item_group_id', '=', 'item_groups.id');
+            })
+            ->leftJoinSub($issueSub, 'i', function ($join) {
+                $join->on('i.item_group_id', '=', 'item_groups.id');
+            })
+            ->leftJoinSub($returnSub, 'ret', function ($join) {
+                $join->on('ret.item_group_id', '=', 'item_groups.id');
+            })
+            ->leftJoinSub($adjustmentSub, 'adj', function ($join) {
+                $join->on('adj.item_group_id', '=', 'item_groups.id');
+            })
+            ->leftJoinSub($stockSub, 's', function ($join) {
+                $join->on('s.item_group_id', '=', 'item_groups.id');
+            })
+            ->where('item_groups.group_type', 'panel')
+            ->whereNull('item_groups.deleted_at')
+            ->when(!empty($panelId), function ($q) use ($panelId) {
+                $q->where('item_groups.id', $panelId);
+            })
+            ->groupBy('item_groups.id', 'penal_companies.name', 'item_groups.p_type', 'penal_watts.name')
+            ->selectRaw('item_groups.id as panel_id')
+            ->selectRaw('penal_companies.name as company')
+            ->selectRaw('item_groups.p_type as panel_type')
+            ->selectRaw('penal_watts.name as watt')
+            ->selectRaw('SUM(COALESCE(r.receipt_qty, 0)) as receipt_qty')
+            ->selectRaw('SUM(COALESCE(i.issue_qty, 0)) as issue_qty')
+            ->selectRaw('SUM(COALESCE(ret.return_qty, 0)) as return_qty')
+            ->selectRaw('SUM(COALESCE(adj.adjustment_qty, 0)) as adjustment_qty')
+            ->selectRaw('SUM(COALESCE(s.stock_qty, 0)) as stock_qty')
+            ->get()
+            ->map(function ($row) use ($hasDateFilter) {
+                $watt = (float) $row->watt;
+                $receiptQty = (float) $row->receipt_qty;
+                $issueQty = (float) $row->issue_qty;
+                $returnQty = (float) $row->return_qty;
+                $adjustmentQty = (float) $row->adjustment_qty;
+                $stockQty = $hasDateFilter ? ($receiptQty - $issueQty + $returnQty + $adjustmentQty) : (float) $row->stock_qty;
+                return [
+                    'panel_id' => $row->panel_id,
+                    'company' => $row->company,
+                    'type' => $row->panel_type,
+                    'watt' => $watt,
+                    'receipt_qty' => $receiptQty,
+                    'receipt_kw' => round(($receiptQty * $watt) / 1000, 2),
+                    'issue_qty' => $issueQty,
+                    'issue_kw' => round(($issueQty * $watt) / 1000, 2),
+                    'return_qty' => $returnQty,
+                    'return_kw' => round(($returnQty * $watt) / 1000, 2),
+                    'adjustment_qty' => $adjustmentQty,
+                    'adjustment_kw' => round(($adjustmentQty * $watt) / 1000, 2),
+                    'stock_qty' => $stockQty,
+                    'stock_kw' => round(($stockQty * $watt) / 1000, 2),
+                ];
+            })
+            ->filter(function ($row) use ($hasDateFilter) {
+                return $row['receipt_qty'] > 0 || $row['issue_qty'] > 0 || $row['return_qty'] > 0 || $row['adjustment_qty'] > 0 || (!$hasDateFilter && $row['stock_qty'] > 0);
+            })
+            ->sortBy([['company', 'asc'], ['type', 'asc'], ['watt', 'asc']])
+            ->values();
+    }
+
+    public function panelStockSummary(Request $request)
+    {
+        if (!Auth::check() || !in_array(session()->get('soft'), ['erp', null, ''])) {
+            return response()->json(['status_code' => 403, 'message' => 'Forbidden'], 403);
+        }
+        $panelStockSummary = $this->panelStockSummaryData($request);
+        $html = view('erp.dashboard.panel-stock-summary', compact('panelStockSummary'))->render();
+        return response()->json(['html' => $html]);
     }
 
     public function language(Request $request)

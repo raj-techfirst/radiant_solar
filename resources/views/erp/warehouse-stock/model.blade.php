@@ -42,12 +42,15 @@
                 <td class="text-nowrap">{{ (!is_null($item->created_at) && $item->created_at != '1970-01-01') ? date('d-m-Y',strtotime($item->created_at)) : '' }}</td>
                 @php
                 $doc_no = $party_name = $party_no ='-';
+                $doc_deleted = false;
                 if($item->purchase_direct_meta_id != 0 && !empty($item->purchase_direct_meta->purchase_direct)){
                     $doc_no = $item->purchase_direct_meta->purchase_direct->grn_number ?? "";
+                    $doc_deleted = $item->purchase_direct_meta->purchase_direct->trashed();
                     $party_name = $item->purchase_direct_meta->purchase_direct->supplier->name ?? "";
                     $party_no = $item->purchase_direct_meta->purchase_direct->supplier_number ?? "";
                 } elseif($item->delivery_challan_meta_id != 0 && !empty($item->delivery_challan_meta->delivery_challan)) {
                     $doc_no = $item->delivery_challan_meta->delivery_challan->challan_number ?? "";
+                    $doc_deleted = $item->delivery_challan_meta->delivery_challan->trashed();
                     if($item->delivery_challan_meta->delivery_challan->issue_type == "trading")
                     {
                         $party_name = $item->delivery_challan_meta->delivery_challan->salesQuatation->name ?? "";
@@ -69,7 +72,7 @@
                     }
                 }
                 @endphp
-                <td>{{ $doc_no }}</td>
+                <td>{{ $doc_no }}{{ $doc_deleted && $doc_no != '-' ? ' (Deleted)' : '' }}</td>
                 <td class="text-nowrap">{{ $item->stock_type }}</td>
                 <td class="text-nowrap">{{ $party_name }}</td>
                 <td>{{ $party_no }}</td>

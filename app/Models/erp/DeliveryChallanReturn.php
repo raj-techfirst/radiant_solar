@@ -32,7 +32,11 @@ class DeliveryChallanReturn extends Model
 
     public function project_stock()
     {
-        return $this->hasMany(ProjectWiseStock::class, 'delivery_challan_return_id', 'id');
+        if ($this->issue_type == "project") {
+            return $this->hasMany(ProjectWiseStock::class, 'sales_master_id', 'sales_master_id');
+        }
+
+        return $this->hasMany(ProjectWiseStock::class, 'installer_id', 'installer_id');
     }
 
     public function delivery_challan_return_meta()

@@ -23,7 +23,7 @@ class PurchaseDirectMeta extends Model
 
     public function purchase_direct()
     {
-        return $this->hasOne(PurchaseDirect::class, 'id', 'purchase_direct_id');
+        return $this->hasOne(PurchaseDirect::class, 'id', 'purchase_direct_id')->withTrashed();
     }
 
     public function itemGroup()
