@@ -1395,7 +1395,7 @@
                                         $statuses = allSalesStatus();
                                     @endphp
                                     <ul class="timeline-vertical">
-                                        @foreach ($statuses as $status)
+                                        @foreach ($statuses as $statusIndex => $status)
                                             @if (($status['for_loan'] == 0 && $salesMaster->file_type == 'C') || $salesMaster->file_type == 'L')
                                                 @if (!isset($status['is_not_in_timeline']))
                                                     @php
@@ -1403,6 +1403,24 @@
                                                         $label = $status['name'];
                                                         $remove = $status['is_remove'];
                                                         $active = ($salesMaster->$value ?? '0') == '1';
+                                                        $nextStatusComplete = false;
+                                                        if ($active && $remove == 1) {
+                                                            for ($i = $statusIndex + 1; $i < count($statuses); $i++) {
+                                                                $nextStatus = $statuses[$i];
+                                                                if (($nextStatus['for_loan'] == 0 && $salesMaster->file_type == 'C') || $salesMaster->file_type == 'L') {
+                                                                    if (!isset($nextStatus['is_not_in_timeline'])) {
+                                                                        $nextValue = $nextStatus['value'];
+                                                                        $nextHidden = ($nextValue == 'subsidy_claimed' || $nextValue == 'subsidy_receveid') &&
+                                                                            ($salesMaster->ragistration_portal == 'GEDA' ||
+                                                                                ($salesMaster->ragistration_portal == 'National' && $salesMaster->subsidy_giveup));
+                                                                        if (!$nextHidden) {
+                                                                            $nextStatusComplete = ($salesMaster->$nextValue ?? '0') == '1';
+                                                                            break;
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
                                                     @endphp
                                                     @if (
                                                         ($value == 'subsidy_claimed' || $value == 'subsidy_receveid') &&
@@ -1421,7 +1439,7 @@
                                                             ({{ number_format($percentage, 2) }}%)
                                                         @endif
                                                         {{-- Remove button --}}
-                                                        @if ($active && $remove == 1)
+                                                        @if ($active && $remove == 1 && !$nextStatusComplete)
                                                             <a href="javascript:void(0)"
                                                                 data-id="{{ $salesMaster->id }}"
                                                                 data-status="{{ $value }}" class="remove-status"

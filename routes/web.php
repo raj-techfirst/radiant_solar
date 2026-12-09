@@ -110,7 +110,6 @@ Route::post('confirm-password', [ForgetPasswordController::class, 'confirmPasswo
 
 Route::group(['middleware' => ['auth']], function () {
     Route::get('home', [HomeController::class, 'index'])->name('home');
-    Route::get('home/panel-stock-summary', [HomeController::class, 'panelStockSummary'])->name('home.panel-stock-summary');
     Route::get('change/lang', [HomeController::class, 'language'])->name('language');
     Route::get('soft/lang', [HomeController::class, 'softChange'])->name('soft');
     Route::get('year/lang', [HomeController::class, 'yearChange'])->name('years');
@@ -330,6 +329,7 @@ Route::group(['middleware' => ['auth']], function () {
     Route::resource('bom', BOMController::class);
 
     Route::get('reports/home', [ReportsController::class, 'index'])->name('erp-reports');
+    Route::get('reports/panel-stock-summary', [ReportsController::class, 'panelStockSummary'])->name('reports.panel-stock-summary');
     Route::get('reports/project-wise-dispach', [ReportsController::class, 'projectWiseDispach'])->name('project-wise-dispach');
     Route::get('reports/project-wise-stock-report', [ReportsController::class, 'projectWiseStockReport'])->name('project-wise-stock-report');
     Route::get('reports/required-stock', [ReportsController::class, 'requiredStock'])->name('required-stock-report');

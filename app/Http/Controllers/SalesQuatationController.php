@@ -800,10 +800,13 @@ class SalesQuatationController extends Controller
                     'policy_data' => $policy_data,
                     'technicalSpecification' => $technicalSpecification
                 ];
-                $pdf = Pdf::loadView('admin.sales-quatation.rooftop_pdf', $data);
-                // return $pdf->stream('quatation.pdf');
+                $pdf = Pdf::setOptions([
+                    'isFontSubsettingEnabled' => true,
+                    'dpi' => 96,
+                    'defaultFont' => 'dejavu serif',
+                ])->loadView('admin.sales-quatation.rooftop_pdf', $data)->setPaper('a4');
 
-                return $pdf->download(Str::slug($sales_data->name) . '-quot.pdf');
+                return $this->downloadCompressedPdf($pdf, Str::slug($sales_data->name) . '-quot.pdf');
             } else if ($sales_data->form_type == 'trading') {
                 $meta_data = SalesQuatationMeta::with('item', 'itemGroup')->where('sales_quatation_id', $sales_data->id)->get();
                 $policy_data = Policy::where('form_type', 'trading')->first();
@@ -813,10 +816,13 @@ class SalesQuatationController extends Controller
                     'meta_data' => $meta_data,
                     'policy_data' => $policy_data,
                 ];
-                $pdf = Pdf::loadView('admin.sales-quatation.trading_pdf', $data);
-                // return $pdf->stream('trading.pdf');
+                $pdf = Pdf::setOptions([
+                    'isFontSubsettingEnabled' => true,
+                    'dpi' => 96,
+                    'defaultFont' => 'dejavu serif',
+                ])->loadView('admin.sales-quatation.trading_pdf', $data)->setPaper('a4');
 
-                return $pdf->download(Str::slug($sales_data->name) . '-trading.pdf');
+                return $this->downloadCompressedPdf($pdf, Str::slug($sales_data->name) . '-trading.pdf');
             } else if ($sales_data->form_type == 'roof') {
 
                 $policy_data = Policy::where('form_type', 'roof')->first();
@@ -860,13 +866,77 @@ class SalesQuatationController extends Controller
                     'calc' => $calc,
                     'technicalSpecification' => $technicalSpecification
                 ];
-                $pdf = Pdf::loadView('admin.sales-quatation.rooftop_industry_pdf', $data);
-                // return $pdf->stream('solar-rooftop.pdf');
-                return $pdf->download(Str::slug($sales_data->name) . '-solar-rooftop.pdf');
+                $pdf = Pdf::setOptions([
+                    'isFontSubsettingEnabled' => true,
+                    'dpi' => 96,
+                    'defaultFont' => 'dejavu serif',
+                ])->loadView('admin.sales-quatation.rooftop_industry_pdf', $data)->setPaper('a4');
+
+                return $this->downloadCompressedPdf($pdf, Str::slug($sales_data->name) . '-solar-rooftop.pdf');
             }
         } else {
             return abort(404);
         }
+    }
+
+    private function downloadCompressedPdf($pdf, string $fileName)
+    {
+        $tempDir = storage_path('app/temp');
+        if (!is_dir($tempDir)) {
+            @mkdir($tempDir, 0775, true);
+        }
+
+        $basePath = $tempDir . DIRECTORY_SEPARATOR . Str::uuid() . '.pdf';
+        file_put_contents($basePath, $pdf->output());
+
+        $maxBytes = 1024 * 1024;
+        if (filesize($basePath) <= $maxBytes) {
+            return response()->download($basePath, $fileName)->deleteFileAfterSend(true);
+        }
+
+        $gs = $this->ghostscriptBinary();
+        if ($gs) {
+            foreach (['/ebook', '/screen'] as $setting) {
+                $compressedPath = $tempDir . DIRECTORY_SEPARATOR . Str::uuid() . '.pdf';
+                $command = escapeshellarg($gs) . ' -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS=' . $setting
+                    . ' -dNOPAUSE -dQUIET -dBATCH -sOutputFile=' . escapeshellarg($compressedPath) . ' ' . escapeshellarg($basePath);
+                exec($command, $output, $exitCode);
+                $output = [];
+                if ($exitCode === 0 && is_file($compressedPath) && filesize($compressedPath) > 0) {
+                    if (filesize($compressedPath) < filesize($basePath)) {
+                        @unlink($basePath);
+                        $basePath = $compressedPath;
+                    } else {
+                        @unlink($compressedPath);
+                    }
+                    if (filesize($basePath) <= $maxBytes) {
+                        break;
+                    }
+                } elseif (is_file($compressedPath)) {
+                    @unlink($compressedPath);
+                }
+            }
+        }
+
+        return response()->download($basePath, $fileName)->deleteFileAfterSend(true);
+    }
+
+    private function ghostscriptBinary()
+    {
+        $candidates = ['gs', 'gswin64c', 'gswin32c'];
+        foreach ($candidates as $candidate) {
+            $command = stripos(PHP_OS_FAMILY, 'Windows') !== false
+                ? 'where ' . $candidate . ' 2>NUL'
+                : 'command -v ' . escapeshellarg($candidate) . ' 2>/dev/null';
+            $output = [];
+            $exitCode = 1;
+            exec($command, $output, $exitCode);
+            if ($exitCode === 0 && !empty($output[0])) {
+                return trim($output[0]);
+            }
+        }
+
+        return null;
     }
 
     public function getDetails(Request $request)

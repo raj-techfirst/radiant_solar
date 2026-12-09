@@ -830,7 +830,7 @@
                 <td style="width: 13.5pt;"></td>
                 <td style="width: 124pt;">
                     <div class="stat stat-light">
-                        <div class="lbl">PROJECT COST</div>
+                        <div class="lbl">PAYABLE AMOUNT</div>
                         <div class="val">{{ $inr($sales_data->total_amount) }}</div>
                         <div class="sub">Turnkey, all inclusive</div>
                     </div>
@@ -846,7 +846,7 @@
                 <td style="width: 13.5pt;"></td>
                 <td style="width: 124pt;">
                     <div class="stat stat-orange">
-                        <div class="lbl">YOU PAY</div>
+                        <div class="lbl">NET COST</div>
                         <div class="val">{{ $inr($netPrice) }}</div>
                         <div class="sub">Net customer price</div>
                     </div>

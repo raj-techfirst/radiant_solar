@@ -151,6 +151,27 @@
             </div>
 
             @endcan
+
+            <div class="col-lg-3 col-md-6 col-12">
+                <a href="{{ route('reports.panel-stock-summary') }}">
+                    <div class="card report-card border cursor-pointer">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <img src="{{ asset('img/icon/panel.png') }}" alt="panel stock summary" height="38">
+                            </div>
+                            <div class="my-1 mb-0 d-flex justify-content-between">
+                                <span class="text-truncate fw-bolder h4"></span>
+                            </div>
+                            <div class=" mb-50">
+                                <h5>Panel Stock Summary</h5>
+                            </div>
+                            <div class="progress progress-bar-secondary progress-md mb-0" style="height: 5px">
+                                <div class="progress-bar" role="progressbar" aria-valuenow="100" aria-valuemin="15" aria-valuemax="100" style="width: 15%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+            </div>
         </div>
     </div>
 </div>

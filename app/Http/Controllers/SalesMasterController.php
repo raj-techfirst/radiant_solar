@@ -923,7 +923,10 @@ class SalesMasterController extends Controller
     public function downloadDocument(Request $request)
     {
         // Strip any accidental directory prefix from the filename
-        $filename = $request->file;
+        $filename = basename((string) $request->query('file', $request->file));
+        if ($filename === '' || $filename === '.' || $filename === '..') {
+            return abort(404);
+        }
 
         // Folders to search for the file, in order
         $folders = [

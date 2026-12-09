@@ -58,7 +58,7 @@ class LoanStatusService
             return [];
         }
 
-        $saleOrders = SalesMaster::select('id', 'register_kw', 'file_type')
+        $saleOrders = SalesMaster::select('id', 'register_kw', 'file_type', 'pending_amonut')
             ->with('portalData', 'loandata:id,sales_master_id,loan_sanction_date,approved_amount,submitted_at', 'loandisbursements:id,sales_master_id,amount')
             ->where('file_cancel_order', '0')
             ->get();
@@ -80,7 +80,7 @@ class LoanStatusService
         return $matchingIds;
     }
 
-    public function stage(string $status): ?string
+    public function stage(string $status, float $pendingAmount = 0): ?string
     {
         if ($status === '' || $status === 'initiated') {
             return 'apply';
@@ -90,7 +90,7 @@ class LoanStatusService
             return 'sanctioned';
         }
 
-        if ($status === 'reject' || $status === 'expired') {
+        if ($status === 'reject' && $pendingAmount > 0) {
             return 'reject';
         }
 
@@ -128,7 +128,7 @@ class LoanStatusService
             return 'apply_pending';
         }
 
-        $stage = $this->stage(strtolower(trim((string) ($saleOrder->portalData?->loan_status ?? ''))));
+        $stage = $this->stage(strtolower(trim((string) ($saleOrder->portalData?->loan_status ?? ''))), (float) ($saleOrder->pending_amonut ?? 0));
 
         if ($isOtherFinance) {
             $approvedAmount = (float) ($saleOrder->loandata?->approved_amount ?? 0);
