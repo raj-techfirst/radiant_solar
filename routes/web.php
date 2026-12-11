@@ -330,6 +330,7 @@ Route::group(['middleware' => ['auth']], function () {
 
     Route::get('reports/home', [ReportsController::class, 'index'])->name('erp-reports');
     Route::get('reports/panel-stock-summary', [ReportsController::class, 'panelStockSummary'])->name('reports.panel-stock-summary');
+    Route::get('reports/panel-stock-report', [ReportsController::class, 'panelStockReport'])->name('reports.panel-stock-report');
     Route::get('reports/project-wise-dispach', [ReportsController::class, 'projectWiseDispach'])->name('project-wise-dispach');
     Route::get('reports/project-wise-stock-report', [ReportsController::class, 'projectWiseStockReport'])->name('project-wise-stock-report');
     Route::get('reports/required-stock', [ReportsController::class, 'requiredStock'])->name('required-stock-report');

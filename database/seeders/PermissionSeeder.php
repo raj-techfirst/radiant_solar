@@ -240,6 +240,8 @@ class PermissionSeeder extends Seeder
             ['name' => 'required-stock-report', 'title' => 'Requisition Report', 'title_tag' => 'Report', 'type' => 'ERP'],
             ['name' => 'stock-report', 'title' => 'Stock Report', 'title_tag' => 'Report', 'type' => 'ERP'],
             ['name' => 'b2b-dispach', 'title' => 'B2B Dispach', 'title_tag' => 'Report', 'type' => 'ERP'],
+            ['name' => 'panel-stock-summary-report', 'title' => 'Panel Stock Summary Report', 'title_tag' => 'Report', 'type' => 'ERP'],
+            ['name' => 'panel-stock-report', 'title' => 'Panel Stock Report', 'title_tag' => 'Report', 'type' => 'ERP'],
 
             // Rate Calculator
             ['name' => 'rate-calculator-list', 'title' => 'List', 'title_tag' => 'Rate Calculator', 'type' => 'CRM'],
