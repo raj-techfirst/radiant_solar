@@ -189,7 +189,7 @@
                         <!-- Total Sales Orders -->
                         <div class="col-lg-3 col-sm-6 col-6">
                             <div class="card">
-                                <a href="{{ route('sales-master.index') }}" class="text-decoration-none">
+                                <a href="{{ route('sales-master.index', ['dashboard_status' => 'total']) }}" class="text-decoration-none">
                                     <div class="kpi-card">
                                         <div class="kpi-content">
                                             @php
@@ -252,7 +252,7 @@
                                                     <tr>
                                                         <td>
                                                             @if (!empty($value['status']))
-                                                                <a href="{{ route('sales-master.index', 'type=status&value=' . $value['status'] . '&value_not=' . $value['status_not']) }}"
+                                                                <a href="{{ route('sales-master.index', ['dashboard_status' => $value['status'], 'dashboard_not_status' => $value['status_not'] ?? '']) }}"
                                                                     class="fw-bold text-body ">
                                                                     {{ $value['name'] }}
                                                                 </a>

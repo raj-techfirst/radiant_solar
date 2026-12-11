@@ -62,6 +62,51 @@ class SalesMasterController extends Controller
         $this->middleware('permission:sales-master-list', ['only' => ['salesOrderReport', 'consumerPreviewPage', 'consumerPreviewUpload', 'ignoreUnmatched', 'applyPreviewDefaultUpdates']]);
     }
 
+    private function applyDashboardStatusFilter($query, string $status): void
+    {
+        if ($status === 'total') {
+            $query->where('file_cancel_order', '0');
+            return;
+        }
+
+        $base = SalesMaster::query();
+        if ($status !== 'file_cancel_order') {
+            $base->where('file_cancel_order', '0');
+        }
+
+        $ids = $base->get([
+            'id', 'ragistration_portal', 'subsidy_giveup',
+            'application_pending', 'pending_approvel', 'feasibility_approved', 'meter_charge_paid',
+            'apply_for_loan', 'loan_sension', 'disbursement', 'payment_receveid',
+            'dispach_pending_list', 'installation_pending', 'installation_done', 'meter_application_done',
+            'meter_installation', 'subsidy_claimed', 'subsidy_receveid', 'hold_query', 'project_completion', 'file_cancel_order',
+        ])->filter(function ($row) use ($status) {
+            $hideSubsidy = ($row->ragistration_portal == 'GEDA' || ($row->ragistration_portal == 'National' && $row->subsidy_giveup));
+            $current = 'application_pending';
+            if ((int) $row->application_pending === 1) { $current = 'application_pending'; }
+            if ((int) $row->pending_approvel === 1) { $current = 'pending_approvel'; }
+            if ((int) $row->feasibility_approved === 1) { $current = 'feasibility_approved'; }
+            if ((int) $row->meter_charge_paid === 1) { $current = 'meter_charge_paid'; }
+            if ((int) $row->apply_for_loan === 1) { $current = 'apply_for_loan'; }
+            if ((int) $row->loan_sension === 1) { $current = 'loan_sension'; }
+            if ((int) $row->disbursement === 1) { $current = 'disbursement'; }
+            if ((int) $row->payment_receveid === 1) { $current = 'payment_receveid'; }
+            if ((int) $row->dispach_pending_list === 1) { $current = 'dispach_pending_list'; }
+            if ((int) $row->installation_pending === 1) { $current = 'installation_pending'; }
+            if ((int) $row->installation_done === 1) { $current = 'installation_done'; }
+            if ((int) $row->meter_application_done === 1) { $current = 'meter_application_done'; }
+            if ((int) $row->meter_installation === 1) { $current = 'meter_installation'; }
+            if ((int) $row->subsidy_claimed === 1 && ! $hideSubsidy) { $current = 'subsidy_claimed'; }
+            if ((int) $row->subsidy_receveid === 1 && ! $hideSubsidy) { $current = 'subsidy_receveid'; }
+            if ((int) $row->hold_query === 1) { $current = 'hold_query'; }
+            if ((int) $row->project_completion === 1) { $current = 'project_completion'; }
+            if ((int) $row->file_cancel_order === 1) { $current = 'file_cancel_order'; }
+            return $current === $status;
+        })->pluck('id')->all();
+
+        $query->whereIn('sales_masters.id', !empty($ids) ? $ids : [0]);
+    }
+
     public function index()
     {
         //  scriptForSalesorder();
@@ -151,22 +196,44 @@ class SalesMasterController extends Controller
                                 ->orWhere('contact_number', 'like', '%'.$consumer.'%');
                         });
                     }
-                    if (request()->input('agent_sales_person_id') != '') {
-                        $query->where('agent_sales_person_id', request()->input('agent_sales_person_id'));
+                    $agentSalesPersonId = request()->input('agent_sales_person_id');
+                    if ($agentSalesPersonId === '' || $agentSalesPersonId === null) {
+                        $agentSalesPersonId = request()->input('dashboard_agent');
+                    }
+                    if ($agentSalesPersonId != '') {
+                        $query->where('agent_sales_person_id', $agentSalesPersonId);
                     }
                     if (request()->input('file_type') != '') {
                         $query->where('file_type', request()->input('file_type'));
                     }
-                    if (request()->input('status') != '') {
-                        $query->where(request()->input('status'), '1');
+                    $statusFilter = (string) request()->input('status', '');
+                    $notStatusFilter = (string) request()->input('not_status', '');
+                    $dashboardStatus = (string) request()->input('dashboard_status', '');
+                    $statusFilterApplied = $statusFilter !== '' || $notStatusFilter !== '';
+                    $selectingHoldCancel = in_array($statusFilter, ['hold_query', 'file_cancel_order'], true)
+                        || in_array($notStatusFilter, ['hold_query', 'file_cancel_order'], true);
+                    if ($statusFilterApplied && ! $selectingHoldCancel) {
+                        $query->where('hold_query', '0')->where('file_cancel_order', '0');
                     }
 
-                    if (request()->input('not_status') != '') {
-                        $query->where(request()->input('not_status'), '0');
+                    if ($statusFilter != '') {
+                        $query->where($statusFilter, '1');
                     }
 
-                    if (request()->input('ragistration_portal') != '') {
-                        $ragistration_portal = request()->input('ragistration_portal');
+                    if ($notStatusFilter != '') {
+                        $query->where($notStatusFilter, '0');
+                    }
+
+                    if ($statusFilter === '' && $notStatusFilter === '' && $dashboardStatus !== '') {
+                        $this->applyDashboardStatusFilter($query, $dashboardStatus);
+                    }
+
+                    $registrationPortal = request()->input('ragistration_portal');
+                    if ($registrationPortal === '' || $registrationPortal === null) {
+                        $registrationPortal = request()->input('dashboard_portal');
+                    }
+                    if ($registrationPortal != '') {
+                        $ragistration_portal = $registrationPortal;
                         if ($ragistration_portal == 'Other') {
                             $query->where(function ($q) use ($ragistration_portal) {
                                 $q->where('ragistration_portal', 'like', '%'.$ragistration_portal.'%')
@@ -1033,6 +1100,52 @@ class SalesMasterController extends Controller
         if (! is_null($salesMaster)) {
             $salesloan = Loandata::where('sales_master_id', $salesMaster->id)->first();
             $portalData = PortalData::where('sales_master_id', $salesMaster->id)->first();
+
+            if (! empty($salesMaster->installation_asian_person)) {
+                $refDate = $salesMaster->master_create_date;
+                $commissionEmpty = $salesMaster->commission_amount === null || $salesMaster->commission_amount === '' || (float) $salesMaster->commission_amount <= 0;
+                $subCommissionEmpty = $salesMaster->sub_commission_amount === null || $salesMaster->sub_commission_amount === '' || (float) $salesMaster->sub_commission_amount <= 0;
+                $installationEmpty = $salesMaster->installation_amount === null || $salesMaster->installation_amount === '' || (float) $salesMaster->installation_amount <= 0;
+                $agentUserId = null;
+
+                if (($commissionEmpty || $subCommissionEmpty) && ! empty($salesMaster->agent_sales_person_id)) {
+                    $agentUserId = AgentSalesPerson::where('id', (int) $salesMaster->agent_sales_person_id)->value('user_id');
+                }
+
+                if ($commissionEmpty && ! empty($agentUserId)) {
+                    $mainSlab = UserCommission::where('user_id', $agentUserId)
+                        ->where('sub_agent_id', 0)
+                        ->where('effective_date', '<=', $refDate)
+                        ->orderBy('effective_date', 'desc')
+                        ->first();
+                    if ($mainSlab) {
+                        $salesMaster->commission_amount = (float) $mainSlab->commission;
+                    }
+                }
+                if ($subCommissionEmpty && ! empty($agentUserId)) {
+                    $subAgent = CompanyProfile::where('user_id', $agentUserId)->value('id');
+                    if (! empty($subAgent)) {
+                        $subSlab = UserCommission::where('sub_agent_id', $subAgent)
+                            ->where('effective_date', '<=', $refDate)
+                            ->orderBy('effective_date', 'desc')
+                            ->first();
+                        if ($subSlab) {
+                            $salesMaster->sub_commission_amount = (float) $subSlab->commission;
+                        }
+                    }
+                }
+                if ($installationEmpty) {
+                    $installSlab = UserCommission::where('user_id', (int) $salesMaster->installation_asian_person)
+                        ->where('sub_agent_id', 0)
+                        ->where('effective_date', '<=', $refDate)
+                        ->orderBy('effective_date', 'desc')
+                        ->first();
+                    if ($installSlab) {
+                        $salesMaster->installation_amount = (float) $installSlab->installation;
+                    }
+                }
+            }
+
             $data['html'] = view('admin.sale.status_model', compact('salesMaster', 'user', 'type', 'salesloan', 'portalData'))->render();
 
             return response()->json($data);

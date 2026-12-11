@@ -824,24 +824,20 @@
             var portal_status = new URLSearchParams(window.location.search).get('portal_status');
             var loan_status = new URLSearchParams(window.location.search).get('loan_status');
             var loan_lender = new URLSearchParams(window.location.search).get('loan_lender');
+            var dashboardStatus = new URLSearchParams(window.location.search).get('dashboard_status') || '';
+            var dashboardNotStatus = new URLSearchParams(window.location.search).get('dashboard_not_status') || '';
+            var dashboardAgent = new URLSearchParams(window.location.search).get('dashboard_agent') || '';
+            var dashboardPortal = new URLSearchParams(window.location.search).get('dashboard_portal') || '';
 
             if (type == "agent") {
-                $('#agent_sales_person_id').val(value);
-                $('#agent_sales_person_id').select2();
+                dashboardAgent = value || dashboardAgent;
             }
             if (type == "portal") {
-                $('#ragistration_portal').val(value);
-                $('#ragistration_portal').select2();
+                dashboardPortal = value || dashboardPortal;
             }
             if (type == "status") {
-                console.log(value);
-                $('#status').val(value);
-                $('#status').select2();
-
-                if (value_not != '' && value_not != null) {
-                    $('#not_status').val(value_not);
-                    $('#not_status').select2();
-                }
+                dashboardStatus = value || dashboardStatus;
+                dashboardNotStatus = value_not || dashboardNotStatus;
             }
 
             flatpickr('input.flatpickr-date', {
@@ -866,6 +862,10 @@
                            d.loan_status = loan_status;
                            d.loan_lender = loan_lender;
                            d.advanced_filters = advanceFilters;
+                           d.dashboard_status = dashboardStatus;
+                           d.dashboard_not_status = dashboardNotStatus;
+                           d.dashboard_agent = dashboardAgent;
+                           d.dashboard_portal = dashboardPortal;
 
                      }
                 },
@@ -1613,6 +1613,19 @@
                 $('<input>').attr({
                     type: 'hidden',
                     name: 'advanced_filters[' + name + ']',
+                    value: value || ''
+                }).appendTo($form);
+            });
+
+            $.each({
+                dashboard_status: dashboardStatus,
+                dashboard_not_status: dashboardNotStatus,
+                dashboard_agent: dashboardAgent,
+                dashboard_portal: dashboardPortal
+            }, function(name, value) {
+                $('<input>').attr({
+                    type: 'hidden',
+                    name: name,
                     value: value || ''
                 }).appendTo($form);
             });
